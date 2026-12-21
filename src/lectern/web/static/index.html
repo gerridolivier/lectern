@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loading…</title>
+<link rel="stylesheet" href="style.css">
+<script src="tiles.js" defer></script>
+<script src="routing.js" defer></script>
+<script src="course-sections.js" defer></script>
+<script src="bookmarks.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<nav id="nav" aria-label="Dashboard">
+  <div class="nav-header">
+    <span class="brand" id="brand-name">lectern</span>
+    <select id="instance" aria-label="Moodle instance" hidden></select>
+    <a class="nav-site-settings" href="#/site-settings" data-route="site-settings" aria-label="Site settings" title="Site settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 6h16M4 12h16M4 18h16"/>
+        <circle cx="8" cy="6" r="2" fill="var(--card)"/>
+        <circle cx="15" cy="12" r="2" fill="var(--card)"/>
+        <circle cx="10" cy="18" r="2" fill="var(--card)"/>
+      </svg>
+      <span>Site settings</span>
+    </a>
+  </div>
+  <div class="nav-bar">
+    <div class="nav-primary">
+      <a href="#/today" data-route="today">Today</a>
+      <a href="#/courses" data-route="courses">Courses</a>
+      <a href="#/assignments" data-route="assignments">Assignments</a>
+      <a href="#/calendar" data-route="calendar">Calendar</a>
+      <a href="#/grades" data-route="grades">Grades</a>
+      <a href="#/messages" data-route="messages">Messages</a>
+    </div>
+    <details class="nav-more" id="nav-more">
+      <summary>More</summary>
+      <div class="nav-more-links">
+        <a href="#/bookmarks" data-route="bookmarks">Bookmarks <span id="bookmarks-count" class="dim"></span></a>
+        <a href="#/search" data-route="search">Search</a>
+        <a href="#/quizzes" data-route="quizzes">Quizzes</a>
+        <a href="#/notifications" data-route="notifications">Notifications</a>
+        <a href="#/settings" data-route="settings">Settings</a>
+        <a href="#/health" data-route="health">Health</a>
+      </div>
+    </details>
+  </div>
+</nav>
+<div id="token-banner" role="alert"></div>
+<main id="app"><p class="muted">Loading…</p></main>
+</body>
+</html>

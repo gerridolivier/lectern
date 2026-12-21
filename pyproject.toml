@@ -1,0 +1,39 @@
+[project]
+name = "lectern-study"
+version = "0.1.0"
+description = "A study dashboard and MCP server for Moodle (unofficial, not affiliated with Moodle HQ)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    # mcp 2.0 removes mcp.server.fastmcp, which server.py imports — cap until ported.
+    "mcp[cli]>=1.2.0,<2.0.0",
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "pypdf>=4.0",
+]
+
+[project.optional-dependencies]
+# pypdfium2 (PDFium bindings) + Pillow instead of pymupdf: ~39MB installed
+# vs ~71MB, since rendering pages to PNG is all this needs — no text/form/
+# annotation extraction, which is the bulk of what pymupdf adds over PDFium.
+images = ["pypdfium2>=4.0", "pillow>=10.0"]
+# Local web dashboard (`lectern-web`). Both are already transitive deps of mcp[cli];
+# listed explicitly so `pip install -e ".[web]"` pins a floor of its own.
+web = ["starlette>=0.40", "uvicorn>=0.30", "beautifulsoup4>=4.12"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+lectern-mcp = "lectern.server:main"
+lectern-web = "lectern.web.app:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lectern"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

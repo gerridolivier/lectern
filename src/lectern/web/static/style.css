@@ -1,0 +1,566 @@
+:root {
+  --bg: #fafaf7; --fg: #1d1d1b; --muted: #6b6b64; --card: #fff; --line: #e2e1da;
+  --accent: #8a1f3d; --warn: #b3261e; --ok: #1e7a43; --chip: #eeece4;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #16161a; --fg: #ecebe6; --muted: #9a998f; --card: #1f1f25; --line: #33333b;
+          --accent: #e58aa5; --warn: #ff8a80; --ok: #6fcf97; --chip: #2a2a32; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.45; }
+a { color: var(--accent); }
+#nav { --nav-gutter: clamp(10px, 2.8vw, 24px); background: var(--card);
+       border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.nav-header, .nav-bar { display: flex; align-items: center; gap: 8px; padding-inline: var(--nav-gutter); }
+.nav-header { min-height: 54px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.nav-header .brand { font-weight: 700; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#nav #instance { flex: 0 1 auto; min-width: 0; max-width: 100%; field-sizing: content;
+                 min-height: 34px; font-weight: 650; text-overflow: ellipsis; }
+#nav a, .nav-more summary { color: var(--muted); text-decoration: none; white-space: nowrap; }
+#nav a:hover, .nav-more summary:hover { color: var(--fg); background: var(--bg); }
+#nav .nav-hidden { display: none; }
+.nav-site-settings { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; min-height: 34px;
+                     flex: none; margin-inline-start: auto; font-size: .875rem; border-radius: 6px; }
+.nav-site-settings svg { width: 18px; height: 18px; }
+#nav .nav-site-settings.active { color: var(--accent); background: var(--bg); }
+.nav-bar { align-items: stretch; }
+.nav-primary { display: flex; flex: 1; min-width: 0; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.nav-primary a { flex: none; padding: 10px 8px 8px; border-bottom: 2px solid transparent; }
+#nav .nav-primary a:focus-visible { outline-offset: -3px; }
+#nav .nav-primary a.active { color: var(--fg); border-bottom-color: var(--accent); }
+.nav-more { position: relative; flex: none; }
+.nav-more summary { cursor: pointer; padding: 10px 8px; list-style: none; }
+.nav-more summary::-webkit-details-marker { display: none; }
+.nav-more summary::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 8px;
+                           border-right: 1px solid currentColor; border-bottom: 1px solid currentColor;
+                           transform: rotate(45deg); }
+.nav-more[open] summary, .nav-more.has-active summary { color: var(--accent); }
+.nav-more-links { position: absolute; right: 0; top: 100%; z-index: 1;
+                  min-width: 11rem; max-height: min(26rem, calc(100dvh - 7rem)); overflow-y: auto;
+                  padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+                  box-shadow: 0 8px 22px #0002; }
+.nav-more-links a { display: block; padding: 7px 10px; border-radius: 4px; }
+#nav .nav-more-links a.active { color: var(--accent); background: var(--bg); }
+@media (max-width: 540px) {
+  .nav-site-settings span { display: none; }
+  .nav-primary a, .nav-more summary { font-size: .875rem; }
+}
+main { max-width: 960px; margin: 0 auto; padding: 20px; }
+h1 { font-size: 1.4rem; margin: 0 0 12px; }
+h2 { font-size: 1.05rem; margin: 22px 0 8px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.error { color: var(--warn); padding: 12px; border: 1px solid var(--warn); border-radius: 6px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+.row { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+.chip { display: inline-block; background: var(--chip); border-radius: 999px; padding: 1px 9px; font-size: 0.78rem; color: var(--muted); }
+.chip.warn { color: var(--warn); }
+.chip.ok { color: var(--ok); }
+/* The per-activity state chip. It sits next to the modname chip, so it
+   gets a little more weight to stand out without shouting. */
+.chip.state { border: 1px solid var(--line); background: var(--bg); }
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+.body { white-space: pre-wrap; margin: 8px 0 0; }
+button { font: inherit; background: var(--chip); color: var(--fg); border: 1px solid var(--line); border-radius: 6px;
+         padding: 3px 10px; cursor: pointer; }
+button.pin-on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+button.ghost { background: transparent; }
+.pinned-card { border-left: 3px solid var(--accent); }
+button:hover { border-color: var(--accent); }
+input[type=text], input[type=search], select { font: inherit; background: var(--card); color: var(--fg);
+         border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+iframe.preview { width: 100%; height: 520px; border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; background: #fff; }
+ul.plain { list-style: none; padding: 0; margin: 4px 0; }
+.site-connections h2 { margin-top: 0; }
+.connection-list { border: 0; padding: 0; margin: 0; min-width: 0; }
+.connection-list li { align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.connection-list button, .setup-action { min-height: 36px; }
+.setup-action { display: inline-flex; align-items: center; padding: 5px 12px; margin: 6px 0 2px;
+                border-radius: 6px; background: var(--accent); color: var(--bg); text-decoration: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.cal-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.cal-head h2 { margin: 0; min-width: 9ch; }
+.cal-chips button.on { border-color: var(--accent); color: var(--accent); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line);
+            border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.cal-dow { background: var(--card); padding: 4px 6px; font-size: 0.72rem; text-transform: uppercase; color: var(--muted); }
+.cal-day { background: var(--card); min-height: 88px; padding: 3px; overflow: hidden; }
+.cal-day.out { background: var(--bg); opacity: .6; }
+.cal-day .num { font-size: 0.75rem; color: var(--muted); padding: 0 3px; }
+.cal-day.today .num { color: var(--accent); font-weight: 700; }
+.cal-ev { display: block; width: 100%; text-align: left; margin-top: 2px; padding: 1px 4px; font-size: 0.72rem;
+          border: 0; border-left: 3px solid var(--k, var(--muted)); border-radius: 3px; background: var(--chip);
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-ev.sel { outline: 2px solid var(--accent); }
+.k-assign { --k: #3b82f6; } .k-quiz { --k: #22a55b; } .k-user { --k: #8b8b8b; }
+.k-course { --k: #e8891d; } .k-site { --k: #9b59d0; }
+@media (max-width: 640px) { .cal-day { min-height: 60px; } .cal-ev { font-size: 0.62rem; } }
+
+.warn-text { color: var(--warn); }
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+.modal { width: min(560px, 100%); max-height: 90vh; overflow: auto; margin: 0; }
+.modal h2 { margin-top: 0; }
+.modal .row { margin-top: 12px; }
+.modal button.on { border-color: var(--accent); color: var(--accent); }
+.modal .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.submit-text { width: 100%; font: inherit; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin-top: 8px; }
+.drop { margin-top: 8px; border: 2px dashed var(--line); border-radius: 8px; padding: 22px; text-align: center; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: 0 7px; font-size: 0.72rem; font-weight: 700; }
+
+.search-form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.search-form .search-input { flex: 1 1 18rem; font-size: 1.05rem; padding: .6rem .8rem; }
+.search-results.dim { opacity: .6; }
+.search-results mark { background: color-mix(in srgb, gold 45%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+/* Health tab. Only --ok (green) and --warn (red) exist as status colors —
+   no separate amber token — so "degraded" (⚠) and "unhealthy" (✗) share
+   --warn and are told apart by icon glyph, not color. */
+.status-ok { color: var(--ok); }
+.status-warn, .status-bad { color: var(--warn); }
+.status-unknown { color: var(--muted); font-style: italic; }
+.health-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.health-table th, .health-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.health-table th { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+@media (max-width: 480px) {
+  .health-table, .health-table thead, .health-table tbody, .health-table th, .health-table td, .health-table tr { display: block; }
+  .health-table thead { display: none; }
+  .health-table tr { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; padding: 8px 10px; }
+  .health-table td { border-bottom: none; padding: 4px 0; }
+  .health-table td:first-child { font-weight: 600; }
+}
+
+
+
+/* Course list section split (added with the favourite star — see app.js
+   viewCourses). The starred section gets a subtle accent border on the
+   left and a coloured header so the visual hierarchy reads at a glance:
+   "these are the courses you've explicitly pinned". The star button
+   itself uses filled ★ when on and hollow ☆ when off, and gets the
+   accent text colour when on so the contrast against the dim ☆ is
+   obvious even without reading the aria-label. */
+.courses-section { margin: 0 0 18px; }
+.courses-section.starred { padding: 6px 0 10px; border-left: 3px solid var(--accent);
+                           margin-left: -10px; padding-left: 10px; }
+.section-head { font-size: 0.78rem; text-transform: uppercase;
+                letter-spacing: .03em; color: var(--muted);
+                margin: 0 0 8px; display: flex; align-items: baseline; gap: 6px; }
+.section-icon { color: var(--accent); font-size: 0.95rem; }
+.section-count { font-weight: normal; }
+.fav-star { background: transparent; border-color: transparent;
+             padding: 0 6px; font-size: 1.15rem; line-height: 1; min-width: 1.6em;
+             color: var(--muted); }
+.fav-star:hover { border-color: var(--line); }
+.fav-star.on { color: var(--accent); }
+.fav-star:disabled { opacity: 0.5; cursor: progress; }
+
+/* Course list grouping (see app.js viewCourses + courseCategory). The
+   "All courses" list is grouped under small category sub-headings —
+   Moodle's own category tree — and the recently-accessed courses sit
+   above it as a compact strip of pill links rather than another set of
+   cards. */
+.course-group-head { font-size: .78rem; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--muted); font-weight: 600;
+  margin: 14px 0 4px; display: flex; align-items: baseline; gap: 6px; }
+.course-recent { display: flex; flex-wrap: wrap; gap: 6px; }
+.course-recent-link { display: inline-block; padding: 3px 11px; font-size: .85rem;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card);
+  color: var(--fg); text-decoration: none; }
+.course-recent-link:hover { border-color: var(--accent); color: var(--accent); }
+
+/* A row's right-hand group of controls (the module's "Open activity"
+   button next to its modname chip, the assignment's state chip next to
+   its mark). The .row class space-betweens its two children; this is
+   the cluster inside the right-hand one. */
+.row-actions { display: flex; gap: 8px; align-items: center;
+  justify-content: flex-end; flex-wrap: wrap; }
+
+/* Activity content — the sandboxed Moodle HTML frame (see app.js
+   activityFrame / activityDoc). The frame itself sizes itself: the
+   injected script posts its content height back to the parent, which
+   resizes the frame. */
+.activity-panel { margin-top: 8px; }
+.activity-toggle { font-size: .85rem; }
+.activity-body { margin-top: 8px; }
+.activity-head { display: flex; gap: 8px; align-items: baseline;
+  flex-wrap: wrap; margin-bottom: 6px; }
+.activity-meta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+
+/* The write actions under an opened activity: a poll's options to vote
+   in, and the private "mark complete" toggle. */
+.activity-actions { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.activity-actions-title { margin: 0 0 6px; font-size: .78rem; text-transform: uppercase;
+  letter-spacing: .03em; color: var(--muted); font-weight: 600; }
+.poll-options { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.poll-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.poll-option { text-align: left; }
+
+/* Assignment feedback text under an assignment card. */
+.assignment-feedback { margin-top: 6px; padding: 6px 10px;
+  border-left: 3px solid var(--line); white-space: pre-wrap; }
+
+/* Quiz attempt flow — the /quiz-attempt view renders one card per
+   question with its own input. .quiz-actions groups the Start/Resume/
+   Submit/Results buttons on the same row so the affordance reads at a
+   glance. The status span next to the actions shows the live save
+   state ("Saved · 14:23") so the user knows their edits are persisting. */
+.quiz-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.quiz-question { margin: 0 0 12px; }
+.quiz-question .body { margin: 6px 0 10px; }
+.quiz-question input[type=text],
+.quiz-question textarea { width: 100%; box-sizing: border-box; }
+/* .quiz-error is applied to the status span when a start / save /
+   submit fails. Visually distinct from the muted success text so
+   the user can tell the difference between "Saved · 14:23" and
+   "Could not start the attempt — no remaining attempts." Without
+   this the failure looked like a successful empty start. */
+.quiz-error { color: #b3261e; font-weight: 500; }
+
+/* Quiz attempt — Moodle-style layout added in response to the user's
+   screenshot of how a Week 9 attempt page is supposed to look:
+     Quizzes / Course / Quiz-name   ← breadcrumb (course link, then the quiz
+                                       name as the terminal, non-clickable
+                                       crumb)
+     <icon> Quiz-name               ← page title using the real quiz name
+                                       (falls back to "Quiz attempt" when
+                                       the list data isn't stashed)
+   ┌────────────────────────────┐
+   │  [ Back ]                  │ ← pill button, accent outline, links to
+   │                            │   /quizzes (was a tiny "← Quizzes" text
+   │  ┌────────┬─────────────┐  │   link before; too easy to miss)
+   │  │ Q 1    │  <question> │  │ ← per-question card: left rail with the
+   │  │ status │  <Answer:>  │  │   number + status + grade, right pane is
+   │  │ grade  │   [input]    │  │   the iframe with the question body
+   │  └────────┴─────────────┘  │
+   │  [ Submit ]                │ ← bottom of the outer card
+   └────────────────────────────┘
+   The outer .quiz-attempt-card gives the whole attempt a single rounded
+   container so the visual focus is "one quiz attempt", not "a stream of
+   free-floating cards". The two-column per-question card is the
+   Moodle default and matches what the user expected. */
+
+/* Breadcrumb row sits above the page title and below the page nav. */
+.quiz-breadcrumb { font-size: 0.88rem; color: var(--muted);
+                   margin: 0 0 10px; line-height: 1.4; }
+.quiz-breadcrumb a { color: var(--accent); text-decoration: none; }
+.quiz-breadcrumb a:hover { text-decoration: underline; }
+.quiz-breadcrumb-sep { color: var(--muted); margin: 0 6px; }
+.quiz-breadcrumb-current { color: var(--fg); }
+
+/* Page title with the small clipboard icon. h1 already has bottom
+   margin; we just nudge the icon vertical alignment with the text. */
+.quiz-title-icon { color: var(--accent); margin-right: 8px;
+                   font-size: 0.95em; vertical-align: -2px; }
+
+/* Outer card wraps the entire attempt: back button + all questions +
+   submit row. Lighter than the global .card so the inner per-question
+   cards (white on cream) stand out. */
+.quiz-attempt-card { background: var(--card); border: 1px solid var(--line);
+                     border-radius: 12px; padding: 20px 24px;
+                     margin: 12px 0 18px; }
+
+/* "Back" pill button. Was a tiny muted text link before — too easy to
+   overlook when the questions are big. Now it's an outlined pill with
+   the accent colour so it reads as a primary affordance. */
+.quiz-back-btn { display: inline-block; padding: 8px 18px;
+                 border: 1px solid var(--accent); border-radius: 999px;
+                 background: var(--card); color: var(--accent);
+                 text-decoration: none; font-weight: 500;
+                 margin: 0 0 20px; cursor: pointer; font-size: 0.95rem; }
+.quiz-back-btn:hover { background: color-mix(in srgb, var(--accent) 6%, var(--card)); }
+.quiz-back-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Two-column per-question card: left rail (number + status + grade) +
+   right pane (the iframe with the question body). The right pane has
+   a soft pinkish background matching Moodle's remui attempt page. */
+.quiz-question-card { display: grid;
+                      grid-template-columns: minmax(180px, 220px) 1fr;
+                      gap: 18px;
+                      margin: 0 0 18px;
+                      align-items: start; }
+.quiz-side-card { background: var(--card); border: 1px solid var(--line);
+                  border-radius: 10px; padding: 16px 18px; }
+.quiz-side-num { font-size: 1.15rem; font-weight: 600;
+                 margin-bottom: 10px; line-height: 1.2; }
+.quiz-side-status { color: var(--muted); margin-bottom: 6px;
+                    font-size: 0.92rem; line-height: 1.3; }
+.quiz-side-grade { color: var(--muted); font-size: 0.88rem;
+                   margin-bottom: 4px; line-height: 1.3; }
+.quiz-side-flag { color: var(--accent); font-size: 0.85rem;
+                  margin-top: 8px; cursor: pointer;
+                  background: transparent; border: 0; padding: 0;
+                  text-align: left; }
+.quiz-question-body { background: color-mix(in srgb, var(--accent) 4%, var(--card));
+                      border-radius: 10px; padding: 24px 28px;
+                      min-height: 100px; }
+/* The iframe fills the body — ResizeObserver in the iframe's srcdoc
+   posts scrollHeight so the iframe auto-sizes to its content. */
+.quiz-question-body iframe { width: 100%; border: 0; display: block; }
+
+/* Page divider between pages when a quiz has more than one page.
+   The moodle_service.get_quiz_attempt loop tags each question with
+   `_page`; renderQuestions inserts a divider between groups. Keeps
+   the visual separation that Moodle's own pagination provides
+   without losing the "all questions visible" affordance. */
+/* Two actions on one finished quiz: review the graded attempt, or
+   retake it. Kept inline so they read as a pair. */
+.quiz-btn-pair { display: inline-flex; gap: 8px; align-items: center; }
+.quiz-btn-pair .btn-secondary { background: #fff; color: var(--ink, #1f2430);
+  border: 1px solid var(--line, #d7dbe2); }
+.quiz-btn-pair .btn-secondary:hover { border-color: #9aa3b0; }
+
+/* Course sections — collapsible, like Moodle's own course page. A long
+   course stacks 15+ sections; showing them all expanded means a lot of
+   scrolling to find anything. */
+.course-section-controls { display: flex; align-items: center; gap: 8px;
+  flex-wrap: wrap; margin: 12px 0 8px; }
+.course-section-controls .small { margin-left: 4px; }
+
+.course-section { border: 1px solid var(--line, #e2e5ea); border-radius: 10px;
+  margin-bottom: 8px; background: #fff; overflow: hidden; }
+.course-section[open] { box-shadow: 0 1px 2px rgba(20,24,31,.04); }
+
+.course-section-head { display: flex; align-items: center; gap: 10px;
+  padding: 11px 14px; cursor: pointer; list-style: none; user-select: none;
+  font-weight: 600; color: var(--ink, #1f2430); }
+.course-section-head::-webkit-details-marker { display: none; }
+.course-section-head:hover { background: #f7f8fa; }
+.course-section-head:focus-visible { outline: 2px solid #7aa7ff; outline-offset: -2px; }
+
+/* chevron, drawn rather than shipped as an icon font */
+.course-section-head::before { content: ""; width: 0; height: 0; flex: 0 0 auto;
+  border-left: 6px solid #8b93a1; border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent; transition: transform .15s ease; }
+.course-section[open] > .course-section-head::before { transform: rotate(90deg); }
+
+.course-section-name { flex: 1 1 auto; }
+.course-section-count { flex: 0 0 auto; font-size: .78rem; font-weight: 500;
+  color: var(--muted, #6b7280); background: #f1f3f6; border-radius: 999px;
+  padding: 2px 9px; }
+
+.course-section-body { padding: 4px 14px 12px 34px; border-top: 1px solid #f0f2f5; }
+.course-section-body > .body { margin: 8px 0; }
+
+.quiz-progress { display: flex; align-items: center; gap: 10px;
+                  margin: 0 0 4px; padding: 10px 14px;
+                  background: var(--panel, #f6f7f9);
+                  border: 1px solid var(--line, #e2e5ea);
+                  border-radius: 10px; }
+.quiz-progress-text { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.quiz-page-divider { margin: 24px 0 8px; padding: 8px 12px;
+                     text-align: center; color: var(--muted);
+                     font-size: 0.78rem; text-transform: uppercase;
+                     letter-spacing: 0.06em; font-weight: 600; }
+.quiz-page-divider::before,
+.quiz-page-divider::after { content: ""; display: inline-block;
+                              width: 36px; height: 1px;
+                              background: var(--line);
+                              vertical-align: middle; margin: 0 10px; }
+
+/* Narrower screens collapse the two-column layout into a single column
+   so the per-question card doesn't squeeze the question iframe into a
+   thin sliver on phones. */
+@media (max-width: 640px) {
+  .quiz-question-card { grid-template-columns: 1fr; }
+  .quiz-side-card { padding: 10px 14px; }
+}
+
+/* Dark mode tweaks: the cream-tinted .quiz-question-body reads too dim
+   against the dark card — use a slightly lighter shade so contrast
+   survives. */
+@media (prefers-color-scheme: dark) {
+  .quiz-question-body { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
+}
+
+/* Token-expiry banner — non-dismissible on purpose (see app.js's
+   checkTokenBanner), so no close button. Reuses --warn like .error.
+   Sits between the sticky nav and the main content so it's always
+   visible at the top of the viewport regardless of scroll position. */
+#token-banner:not(:empty) {
+  display: block;
+  background: color-mix(in srgb, var(--warn) 12%, var(--card));
+  color: var(--fg);
+  border-bottom: 1px solid var(--warn);
+  padding: 10px 20px;
+  font-size: 0.9rem;
+}
+#token-banner:not(:empty) code { background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+/* Home page tile customisation — see app.js viewToday + the
+   TileCustomisation helper in tiles.js. The customise button lives in
+   the page header; the panel renders below the tiles; tile frames
+   get a subtle outline in edit mode so the user can see what they're
+   editing.
+
+   Visual hierarchy:
+     - .today-header         — page title row + ✎ Customise button
+     - .customise-btn        — toggle; .on = edit mode
+     - .customise-panel      — panel container; hidden until edit mode
+     - .customise-list       — <ul> of tile rows
+     - .customise-row        — <li> per tile; draggable + keyboard
+     - .drag-handle          — visible ⋮⋮ affordance + drag hotspot
+     - .customise-toggle     — checkbox + label (hide / pin)
+     - .tile-frame           — section wrapper for each tile
+     - .tile-frame-edit      — outline + reduced padding in edit mode
+   Drag states (HTML5 dnd + pointer fallback):
+     - .dragging             — row being dragged
+     - .drag-over            — drop target
+     - .drag-ghost           — fixed-position ghost under the pointer
+   Mobile (<= 640px): the panel rows stack into a single column and the
+   drag handle grows so it's reachable with a finger. Reduced motion
+   users skip the transform animation on the ghost (see
+   prefers-reduced-motion below). */
+
+.today-header { margin: 0 0 12px; align-items: baseline; }
+.customise-btn { font-size: 0.92rem; }
+.customise-btn.on { border-color: var(--accent); color: var(--accent); }
+
+.customise-panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 8px 0 18px;
+}
+.customise-panel[hidden] { display: none; }
+
+.customise-list { list-style: none; padding: 0; margin: 8px 0 12px; }
+
+.customise-row {
+  display: grid;
+  grid-template-columns: 24px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 0 0 6px;
+  background: var(--bg);
+  cursor: grab;
+  transition: border-color 0.15s, background 0.15s;
+}
+.customise-row:hover { border-color: var(--accent); }
+.customise-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.customise-row.dragging { opacity: 0.4; cursor: grabbing; }
+.customise-row.drag-over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+
+.drag-handle {
+  display: inline-block;
+  width: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 1.05rem;
+  letter-spacing: -2px;
+  user-select: none;
+  /* Reserve a touch target — the user grabs the row but the handle is
+     the visual affordance. Mobile sizes it larger below. */
+  padding: 2px 0;
+}
+
+.customise-title { font-weight: 500; }
+
+.customise-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.customise-toggle input[type=checkbox] { cursor: pointer; }
+.customise-toggle input[type=checkbox]:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.customise-actions { justify-content: flex-end; }
+.customise-reset {
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+
+/* Tile frames — the home-page section that wraps each registered
+   tile. In normal mode they have no visual presence (the tiles
+   inside style themselves); in edit mode a subtle outline reminds
+   the user they're editing the layout. */
+.tile-frame { margin: 0 0 18px; }
+.tile-frame-edit {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin-left: -10px;
+  margin-right: -10px;
+}
+
+/* Touch drag ghost. Hidden by default; the JS adds a fixed-position
+   clone of the dragged row to body while a touch drag is in flight.
+   pointer-events: none so it doesn't intercept the drop target. */
+.drag-ghost { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); }
+@media (prefers-reduced-motion: reduce) {
+  .drag-ghost { transition: none !important; transform: none !important; }
+}
+
+/* Mobile: the panel rows stay single-column but the drag handle grows
+   so it's reachable with a finger. The 28px hit target matches the
+   minimum touch-target guidance (44px square minus adjacent padding). */
+@media (max-width: 640px) {
+  .customise-row {
+    grid-template-columns: 36px 1fr;
+    grid-template-areas:
+      "handle title"
+      "handle hide"
+      "handle pin";
+    gap: 6px 10px;
+  }
+  .customise-row .drag-handle {
+    grid-area: handle;
+    font-size: 1.4rem;
+    padding: 12px 0;
+  }
+  .customise-row .customise-title { grid-area: title; }
+  .customise-row .customise-toggle:nth-of-type(1) { grid-area: hide; }
+  .customise-row .customise-toggle:nth-of-type(2) { grid-area: pin; }
+}
+
+/* right-click context menu (bookmark / remove bookmark) */
+.ctx-menu {
+  background: var(--card, #fff);
+  color: var(--fg, #222);
+  border: 1px solid var(--line, #ccc);
+  border-radius: 6px;
+  padding: 4px 0;
+  min-width: 160px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+}
+.ctx-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 6px 12px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.ctx-item:hover { background: var(--chip, #eef); }
+
+/* bookmarks nav badge — appears after the label, dimmed */
+.dim { color: var(--muted, #888); margin-left: 4px; font-size: 11px; }
+
+/* hide the pinned-card class left over from the pin-cards era; the
+   strip itself was removed when bookmarks replaced it, but the class is still defined in case any stale rendering paths
+   reference it. */
+.pinned-card { display: none; }

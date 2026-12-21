@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Credentials live under ~/.config/lectern/ (mode 0600), never in the repo.
+# Belt-and-braces in case that path is ever pointed here.
+*.session.json
+*.credentials.json
+sites/*.json
+
+# macOS
+.DS_Store

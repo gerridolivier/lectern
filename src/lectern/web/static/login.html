@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Connect your Moodle site to your local dashboard.">
+  <title>Connect Moodle — lectern</title>
+  <link rel="stylesheet" href="/login.css">
+  <script src="/login.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#connection">Skip to connection options</a>
+  <div class="page-shell">
+    <img class="corner-blossoms" src="/illustrations/bloom-branch.svg" alt="" aria-hidden="true">
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="lectern home">
+        <svg class="brand-flower" viewBox="0 0 48 48" aria-hidden="true">
+          <g fill="#fffefa" stroke="#d6d8c6" stroke-width=".8">
+            <ellipse cx="24" cy="13" rx="6.5" ry="10"/>
+            <ellipse cx="24" cy="13" rx="6.5" ry="10" transform="rotate(60 24 24)"/>
+            <ellipse cx="24" cy="13" rx="6.5" ry="10" transform="rotate(120 24 24)"/>
+            <ellipse cx="24" cy="13" rx="6.5" ry="10" transform="rotate(180 24 24)"/>
+            <ellipse cx="24" cy="13" rx="6.5" ry="10" transform="rotate(240 24 24)"/>
+            <ellipse cx="24" cy="13" rx="6.5" ry="10" transform="rotate(300 24 24)"/>
+          </g>
+          <circle cx="24" cy="24" r="8" fill="#f2c86a"/>
+          <path d="M20 23q4-4 8 0" stroke="#e3b34f" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+        </svg>
+        <span>lectern<span class="brand-dot">.</span></span>
+      </a>
+      <button class="help-button" id="help-open" type="button">
+        <span class="help-icon" aria-hidden="true">?</span> Need a hand?
+      </button>
+    </header>
+
+    <main class="welcome-layout">
+      <section class="welcome-story" aria-labelledby="welcome-title">
+        <div class="eyebrow"><span class="little-line" aria-hidden="true"></span>A softer start to your study day</div>
+        <h1 id="welcome-title">Your studies,<br> in <em>full bloom.</em></h1>
+        <p class="welcome-copy"><span class="copy-desktop">Your courses, deadlines, and little wins.<br>All together, with a little room to breathe.</span><span class="copy-mobile">Your courses. Your pace. A fresh start.</span></p>
+        <div class="garden-wrap">
+          <span class="garden-spark spark-one" aria-hidden="true">✧</span>
+          <img class="garden" src="/illustrations/bloom-garden.svg" alt="" aria-hidden="true" width="600" height="440">
+          <span class="garden-spark spark-two" aria-hidden="true">✦</span>
+          <div class="garden-note"><span class="note-dot" aria-hidden="true"></span>One small step. A fresh beginning.</div>
+        </div>
+      </section>
+
+      <section class="connection-card" id="connection" aria-labelledby="connect-title" tabindex="-1">
+        <div class="card-heading">
+          <h2 id="connect-title">Connect your Moodle account</h2>
+          <p>Enter the Moodle site you use for your courses.</p>
+        </div>
+
+        <form id="connect-form" method="post">
+          <label class="field-label" for="moodle-url">Moodle site address</label>
+          <input class="login-input" id="moodle-url" type="text" inputmode="url" placeholder="https://moodle.example.edu" aria-describedby="space-hint" required autocomplete="off" maxlength="1024">
+          <p class="field-hint" id="space-hint">Use the site’s HTTPS address, including any folder such as /moodle.</p>
+          <p class="login-error" id="site-error" role="alert"></p>
+          <button class="continue-button" id="site-submit" type="submit">Continue</button>
+
+          <fieldset class="connection-methods future-methods">
+            <legend>More sign-in options</legend>
+            <label class="method-option">
+              <input type="radio" name="method" value="automatic" disabled aria-describedby="automatic-description">
+              <span class="method-icon blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m13 3-8 11h6l-1 7 9-12h-6l1-6Z" stroke-linejoin="round"/></svg></span>
+              <span class="method-copy"><span class="method-title">Connect automatically <span class="availability">Coming soon</span></span><span class="method-description" id="automatic-description">Let your browser bring you back here.</span></span>
+              <span class="radio-indicator" aria-hidden="true"></span>
+            </label>
+            <label class="method-option">
+              <input type="radio" name="method" value="qr" disabled aria-describedby="qr-description">
+              <span class="method-icon blush" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3.5 3.5h6v6h-6zM14.5 3.5h6v6h-6zM3.5 14.5h6v6h-6zM15 14h5v3h-3v4M13.5 20.5h1M20.5 20.5h.1" stroke-linejoin="round"/><path d="M6 6h1M17 6h1M6 17h1" stroke-width="2"/></svg></span>
+              <span class="method-copy"><span class="method-title">Use a QR code <span class="availability">Coming soon</span></span><span class="method-description" id="qr-description">Scan or import a Moodle login code.</span></span>
+              <span class="radio-indicator" aria-hidden="true"></span>
+            </label>
+          </fieldset>
+
+        </form>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>An independent dashboard for Moodle.</p>
+    </footer>
+  </div>
+
+  <dialog id="connection-dialog" class="bloom-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-intro">
+    <button class="dialog-close" type="button" data-close aria-label="Close sign-in">×</button>
+    <h2 id="dialog-title">Sign in to Moodle</h2>
+    <p id="dialog-intro">Connecting to <strong id="sign-in-site"></strong></p>
+    <div id="browser-login" hidden>
+    <ol class="login-steps">
+      <li><a id="moodle-launch" class="launch-link" target="_blank" rel="noopener noreferrer" hidden>Open Moodle sign-in</a></li>
+      <li>After signing in, right-click Moodle’s app launch link and choose <strong>Copy link address</strong>. On a phone, press and hold the link.</li>
+      <li>Come back to this tab, paste the address below, and select <strong>Connect and open dashboard</strong>.</li>
+    </ol>
+    <form id="paste-form" method="post" autocomplete="off">
+      <label class="field-label" for="login-link">Moodle app login link</label>
+      <input class="login-input" id="login-link" type="password" placeholder="lectern://token=…" aria-describedby="paste-hint" required maxlength="2048" autocomplete="off" spellcheck="false">
+      <p class="field-hint" id="paste-hint">The copied address starts with lectern://. Paste it here as text. Keep it private because it gives access to your Moodle account.</p>
+      <button class="continue-button" id="paste-submit" type="submit" disabled>Connect and open dashboard</button>
+      <button class="retry-button" id="fresh-link" type="button">Get a fresh login link</button>
+    </form>
+    </div>
+
+    <form id="direct-form" method="post" hidden>
+      <p>Use the username and password you normally use on this Moodle site. Your password is sent to the site above and isn’t saved by the dashboard.</p>
+      <label class="field-label" for="moodle-username">Moodle username</label>
+      <input class="login-input" id="moodle-username" type="text" required maxlength="256" autocomplete="username" autocapitalize="none" spellcheck="false">
+      <label class="field-label direct-password-label" for="moodle-password">Moodle password</label>
+      <input class="login-input" id="moodle-password" type="password" required maxlength="512" autocomplete="current-password">
+      <button class="continue-button" id="direct-submit" type="submit">Sign in and open dashboard</button>
+    </form>
+    <p class="login-error" id="login-error" role="alert"></p>
+  </dialog>
+
+  <dialog id="help-dialog" class="bloom-dialog" aria-labelledby="help-title">
+    <button class="dialog-close" type="button" data-close aria-label="Close help">×</button>
+    <span class="dialog-flower" aria-hidden="true">✿</span>
+    <p class="card-eyebrow">A little guidance</p>
+    <h2 id="help-title">You’re in the right place.</h2>
+    <p>Start with the address of your Moodle site. For browser sign-in, copy the address of Moodle’s app launch link and paste it here.</p>
+    <p>If your site supports Moodle app sign-in with a username and password, enter those in the sign-in window. Your site must allow mobile web services.</p>
+    <button class="continue-button" type="button" data-close>Got it, thank you</button>
+  </dialog>
+</body>
+</html>
