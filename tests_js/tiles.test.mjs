@@ -333,3 +333,58 @@ test("loadPrefs works with a single-tile registry (current reality)", () => {
   // it should still produce a clean order + enabled state.
   assert.deepEqual(TC.orderTiles(tiles, loaded), ["digest"]);
 });
+
+test("digest keeps tasks when the calendar fails, even if no tasks are dated", async () => {
+  const task = { name: "Lab report" };
+  const result = await TC.resolveDigest(
+    { outstanding: [task] }, Promise.reject(new Error("Calendar unavailable"))
+  );
+  assert.deepEqual(result.todo.outstanding, [task]);
+  assert.deepEqual(result.deadlines, []);
+  assert.match(result.warning, /Calendar unavailable/);
+  assert.equal(result.emptyMessage, null);
+});
+
+test("digest keeps deadlines when tasks and course lookup fail", async () => {
+  const deadline = { name: "Quiz" };
+  const result = await TC.resolveDigest(
+    Promise.reject(new Error("Tasks unavailable")), [deadline],
+    Promise.reject(new Error("Courses unavailable"))
+  );
+  assert.deepEqual(result.deadlines, [deadline]);
+  assert.deepEqual(result.courses, []);
+  assert.match(result.warning, /Tasks unavailable/);
+  assert.match(result.warning, /Courses unavailable/);
+  assert.equal(result.emptyMessage, null);
+});
+
+test("digest can confirm an empty schedule without course metadata", async () => {
+  const result = await TC.resolveDigest({ outstanding: [] }, [], Promise.reject(new Error("Offline")));
+  assert.match(result.emptyMessage, /Nothing due/);
+  assert.match(result.warning, /Offline/);
+});
+
+test("digest preserves the existing error view if both schedule sources fail", async () => {
+  await assert.rejects(TC.resolveDigest(
+    Promise.reject(new Error("Sign in again")), Promise.reject(new Error("Unavailable"))
+  ), /Sign in again/);
+});
+
+test("digest returns all successful results without a warning", async () => {
+  const result = await TC.resolveDigest({ outstanding: [] }, [], [{ id: 1 }]);
+  assert.deepEqual(result.courses, [{ id: 1 }]);
+  assert.equal(result.warning, "");
+  assert.match(result.emptyMessage, /Nothing due/);
+});
+
+test("invalid calendar data does not count as an empty calendar", async () => {
+  const result = await TC.resolveDigest({ outstanding: [] }, null);
+  assert.match(result.warning, /calendar deadlines/);
+  assert.equal(result.emptyMessage, null);
+});
+
+test("partial task results cannot confirm that nothing is due", async () => {
+  const result = await TC.resolveDigest({ outstanding: [], warnings: ["Quiz lookup failed"] }, []);
+  assert.match(result.warning, /may be missing/);
+  assert.equal(result.emptyMessage, null);
+});
