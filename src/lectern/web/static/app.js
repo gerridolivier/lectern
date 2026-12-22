@@ -296,12 +296,12 @@
     return "Later";
   }
 
-  async function loadDigest() {
-    // Pulls todo + deadlines and groups them into Overdue / Today / This
-    // week / Later buckets, mirroring the previous viewToday behaviour.
-    // Empty results short-circuit to the same muted "Nothing due…"
-    // message users used to see.
-    const [todo, deadlines] = await Promise.all([api("/todo"), api("/deadlines?days_ahead=14")]);
+  async function loadDigest(withBookmarks = false) {
+    const { todo, deadlines, courses, warning, emptyMessage } = await TileCustomisation.resolveDigest(
+      api("/todo"),
+      api("/deadlines?days_ahead=14"),
+      withBookmarks ? api("/courses") : [],
+    );
     const items = [];
     const seen = new Set();
     for (const t of todo.outstanding || []) {
@@ -313,18 +313,36 @@
       items.push({ name: d.name, course: d.course, url: d.url, epoch: d.timesort && d.timesort.epoch, when: d.timesort, overdue: false, kind: d.eventtype || "event" });
     }
     const dated = items.filter((i) => i.epoch).sort((a, b) => a.epoch - b.epoch);
-    if (!dated.length) return h("p", { class: "muted" }, "Nothing due in the next two weeks.");
-    const now = Date.now();
     const out = [];
+    if (warning) out.push(h("p", { class: "warn-text", role: "status" }, warning));
+    if (!dated.length && emptyMessage) out.push(h("p", { class: "muted" }, emptyMessage));
+    const now = Date.now();
     for (const name of ["Overdue", "Today", "This week", "Later", "No longer accepted"]) {
       const group = dated.filter((i) => bucket(i, now) === name);
       if (!group.length) continue;
       out.push(h("h2", null, `${name} (${group.length})`));
       for (const i of group) {
-        out.push(h("div", { class: "card row" },
+        const courseId = (() => {
+          const c = (courses || []).find((c) => c.fullname === i.course || c.shortname === i.course);
+          return c ? c.id : null;
+        })();
+        const row = h("div", { class: "card row" },
           h("div", null, h("a", { href: i.url, target: "_blank", rel: "noopener" }, i.name), h("div", { class: "muted small" }, i.course)),
-          h("div", null, h("span", { class: "chip " + (name === "Overdue" ? "warn" : "") }, i.kind), " ",
-            h("span", { class: "small" }, formatWhen(i.when)))));
+          h("div", null,
+            h("span", { class: "chip " + (name === "Overdue" ? "warn" : "") }, i.kind),
+            " ",
+            h("span", { class: "small" }, formatWhen(i.when))));
+        // Right-click bookmarking — course-id-based so the Bookmarks
+        // dashboard's "Open" link can route back to #/course/<id>.
+        if (courseId != null) {
+          attachBookmarkContext(row, {
+            type: "course",
+            id: courseId,
+            label: i.course,
+            href: link("course/" + courseId),
+          });
+        }
+        out.push(row);
       }
     }
     return out;
@@ -357,62 +375,7 @@
   async function viewToday() {
     const box = h("div");
     setPage("Today", box);
-    await fill(box, async () => {
-      const inst = currentInstance();
-      const [todo, deadlines, courses] = await Promise.all([
-        api("/todo"),
-        api("/deadlines?days_ahead=14"),
-        // /courses is the source of truth for id<->name; fetch up-front so
-        // the pinned strip can show real course names instead of "[id]".
-        api("/courses"),
-      ]);
-      const items = [];
-      const seen = new Set();
-      for (const t of todo.outstanding || []) {
-        seen.add(t.url);
-        items.push({ name: t.name, course: t.course, url: t.url, epoch: t.due && t.due.epoch, when: t.due, overdue: t.overdue, closed: t.closed, kind: t.type });
-      }
-      for (const d of deadlines) {
-        if (seen.has(d.url)) continue;
-        items.push({ name: d.name, course: d.course, url: d.url, epoch: d.timesort && d.timesort.epoch, when: d.timesort, overdue: false, kind: d.eventtype || "event" });
-      }
-      const dated = items.filter((i) => i.epoch).sort((a, b) => a.epoch - b.epoch);
-
-      if (!dated.length) {
-        return h("p", { class: "muted" }, "Nothing due in the next two weeks.");
-      }
-      const now = Date.now();
-      const out = [];
-      for (const name of ["Overdue", "Today", "This week", "Later", "No longer accepted"]) {
-        const group = dated.filter((i) => bucket(i, now) === name);
-        if (!group.length) continue;
-        out.push(h("h2", null, `${name} (${group.length})`));
-        for (const i of group) {
-          const courseId = (() => {
-            const c = (courses || []).find((c) => c.fullname === i.course || c.shortname === i.course);
-            return c ? c.id : null;
-          })();
-          const row = h("div", { class: "card row" },
-            h("div", null, h("a", { href: i.url, target: "_blank", rel: "noopener" }, i.name), h("div", { class: "muted small" }, i.course)),
-            h("div", null,
-              h("span", { class: "chip " + (name === "Overdue" ? "warn" : "") }, i.kind),
-              " ",
-              h("span", { class: "small" }, formatWhen(i.when))));
-          // Right-click bookmarking — course-id-based so the Bookmarks
-          // dashboard's "Open" link can route back to #/course/<id>.
-          if (courseId != null) {
-            attachBookmarkContext(row, {
-              type: "course",
-              id: courseId,
-              label: i.course,
-              href: link("course/" + courseId),
-            });
-          }
-          out.push(row);
-        }
-      }
-      return out;
-    });
+    await fill(box, () => loadDigest(true));
   }
 
   // ---------- customisation panel + edit-mode state ----------

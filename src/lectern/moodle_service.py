@@ -1184,14 +1184,24 @@ def get_upcoming_deadlines(days_ahead: int = 14, instance: str = DEFAULT_INSTANC
     """Get upcoming calendar deadlines/events (assignments, quizzes, etc.) across all courses."""
     client = get_instance(instance)
     now = int(time.time())
-    data = client.call(
-        "core_calendar_get_action_events_by_timesort",
-        timesortfrom=now,
-        timesortto=now + days_ahead * 86400,
-        limitnum=50,
-    )
+    params = {"timesortfrom": now, "timesortto": now + days_ahead * 86400, "limitnum": 50}
+    # Preserve Moodle's order across overlapping pages, including tied deadlines.
+    by_id = {}
+    seen_cursors = set()
+    while True:
+        data = client.call("core_calendar_get_action_events_by_timesort", **params)
+        page = data.get("events", [])
+        by_id.update((event["id"], event) for event in page)
+        if len(page) < params["limitnum"]:
+            break
+        cursor = data.get("lastid") or page[-1]["id"]
+        if cursor in seen_cursors:
+            raise MoodleError("pagination", "Calendar pagination stalled; deadlines may be incomplete")
+        seen_cursors.add(cursor)
+        params["aftereventid"] = cursor
+
     events = []
-    for e in data.get("events", []):
+    for e in by_id.values():
         events.append(
             {
                 "id": e.get("id"),
