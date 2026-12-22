@@ -29,7 +29,8 @@ dashboard. It should feel as simple as the Moodle app.
 Phases 0 and 1 are built, and the small actions from phase 3 (stars, marking
 things done, polls, forum posts, messages, settings), in
 [`site/`](../site/README.md). [Hosting instructions](deploy-site.md) cover
-Cloudflare and a VPS. Phase 2 (quizzes and assignments) is next.
+Cloudflare and a VPS. Phase 2 (quizzes and handing in assignments) is built
+too, but has only been tested against a pretend Moodle.
 
 What Phase 0 found (2026-12-22, two public Moodle demo sites and Moodle's
 own 4.5 source):
@@ -49,7 +50,11 @@ What changed from the plan below:
 - **Moodle's HTML (reading pages)** is rebuilt from an allow-list of plain
   elements instead of shown in a sandboxed frame. Nothing is ever turned back
   into an HTML string, and Trusted Types blocks any code that tries. Quiz
-  questions need Moodle's own markup and will still use sandboxed frames.
+  questions are drawn the same way, in Lectern's own style, with ordinary
+  form fields added. Kinds that need Moodle's scripts (dragging, drawing,
+  file answers) and quizzes that must be answered in order send the student
+  to Moodle. Formulas in MathML and the common
+  parts of TeX are drawn; TeX that Lectern doesn't know is shown as written.
 - **Moodle's data** is kept in memory only, never in browser storage.
 - **Two fixed lists of Moodle functions:** one that reads and one that
   changes something. The client refuses everything else. Changes are sent
@@ -126,7 +131,7 @@ the website's security is mostly about that one string.
   on our origin can read the token. Defences:
   - A strict Content-Security-Policy, sent as a response header:
     `default-src 'none'; script-src 'self'; style-src 'self';
-    connect-src https:; img-src 'self' data: blob:; frame-src blob:;
+    font-src 'self'; connect-src https:; img-src 'self' data: blob:; frame-src blob:;
     base-uri 'none'; form-action 'none'; frame-ancestors 'self'`.
     `connect-src` has to allow any HTTPS origin, because the student
     chooses their Moodle.

@@ -3,7 +3,7 @@ import { h } from "../core/dom.js";
 import { explain } from "../core/errors.js";
 import { canPreviewPdf, downloadFile, previewPdf } from "../core/files.js";
 
-function fileSize(bytes) {
+export function fileSize(bytes) {
   if (!(bytes > 0)) return "";
   const [unit, size] = bytes >= 1e6 ? ["megabyte", bytes / 1e6] : bytes >= 1e3 ? ["kilobyte", bytes / 1e3] : ["byte", bytes];
   return new Intl.NumberFormat(undefined, { style: "unit", unit, unitDisplay: unit === "byte" ? "long" : "short", maximumFractionDigits: 1 }).format(size);

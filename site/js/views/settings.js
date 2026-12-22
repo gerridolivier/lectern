@@ -1,7 +1,8 @@
 import { h } from "../core/dom.js";
+import { explain, isSignedOutError } from "../core/errors.js";
 import { savePreference } from "../data/actions.js";
 import { calendarAddress, preferences } from "../data/site.js";
-import { actionButton, count, page } from "./parts.js";
+import { actionButton, count, loading, page } from "./parts.js";
 
 export const title = "Settings";
 
@@ -22,6 +23,21 @@ function calendarCard(client) {
     h("p", { class: "muted" }, "Treat it like a password: anyone who has it can read your Moodle calendar."), box);
 }
 
+const FONTS = [
+  ["warm", "Warm", "Fraunces and Figtree. Bookish headings with soft, clear text."],
+  ["clear", "Easiest to read", "Atkinson Hyperlegible. Made for people with low vision, with letters that are hard to mix up."],
+  ["modern", "Modern", "Poppins. Round and simple, but a little wider."],
+];
+
+function fontCard(current, setFont) {
+  return h("section", { class: "card" }, h("fieldset", { class: "fonts" },
+    h("legend", {}, h("h2", {}, "Font")),
+    FONTS.map(([value, name, about]) => h("label", { class: "font-choice", "data-font": value },
+      h("input", { type: "radio", name: "font", value, checked: value === current, onchange: () => setFont(value) }),
+      h("span", {}, h("span", { class: "font-name" }, name), h("span", { class: "muted" }, about)))),
+    h("p", { class: "muted" }, "Saved in this browser only.")));
+}
+
 function row(client, preference) {
   const input = h("input", { type: "text", value: preference.value, "aria-label": preference.name });
   return h("li", { class: "row setting" }, h("span", {}, preference.name), input,
@@ -31,8 +47,7 @@ function row(client, preference) {
     }, { done: "Saved", name: preference.name }));
 }
 
-export async function render({ client }) {
-  const all = await preferences(client);
+function moodlePreferences(client, all) {
   const list = h("ul", { class: "rows" });
   const summary = h("p", { class: "muted", role: "status" });
   const draw = (query) => {
@@ -41,11 +56,24 @@ export async function render({ client }) {
     list.replaceChildren(...found.slice(0, SHOWN).map((p) => row(client, p)));
   };
   draw("");
-  return page("Settings", calendarCard(client),
-    h("section", { class: "card" }, h("h2", {}, "Moodle preferences"),
+  return [
       h("p", {}, "These are Moodle's own names and values, for example which notifications you get by email. Saving changes your Moodle account."),
       h("p", {}, h("a", { href: client.base + "/message/notificationpreferences.php" }, "Moodle's own notification page"), " is easier to read."),
       h("label", { class: "field" }, h("span", { class: "field-label" }, "Find a setting"),
         h("input", { type: "search", oninput: (event) => draw(event.target.value) })),
-      summary, list));
+      summary, list];
+}
+
+export async function render({ client, font, setFont, show }) {
+  const box = h("div", {}, loading());
+  const content = page("Settings", fontCard(font, setFont), calendarCard(client),
+    h("section", { class: "card" }, h("h2", {}, "Moodle preferences"), box));
+  show(content);
+  try {
+    box.replaceChildren(...moodlePreferences(client, await preferences(client)));
+  } catch (error) {
+    if (isSignedOutError(error)) throw error;
+    box.replaceChildren(h("p", { class: "error", role: "alert" }, explain(error)));
+  }
+  return content;
 }

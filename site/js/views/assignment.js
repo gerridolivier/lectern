@@ -4,11 +4,13 @@ import { renderMoodle } from "../core/sanitize.js";
 import { positiveInt } from "../core/text.js";
 import { assignment } from "../data/work.js";
 import { fileList } from "./files.js";
+import { handinCard } from "./handin.js";
 import { courseLink, fact, facts, markText, moodleLink, page, stateChip, when } from "./parts.js";
 
 export const title = "Assignment";
 
-export async function render({ client, params }) {
+export async function render(ctx) {
+  const { client, params } = ctx;
   const cmid = positiveInt(params[0]);
   const a = cmid && await assignment(client, cmid);
   if (!a) throw showable("That assignment isn't in any of your courses.");
@@ -29,5 +31,6 @@ export async function render({ client, params }) {
       a.activityHtml ? renderMoodle(a.activityHtml, client) : null,
       a.introHtml || a.activityHtml || a.files.length ? null : h("p", { class: "muted" }, "The lecturer hasn't added any instructions here."),
       fileList(client, a.files)),
+    handinCard(ctx, a),
     a.feedbackHtml ? h("section", { class: "card" }, h("h2", {}, "Feedback"), renderMoodle(a.feedbackHtml, client)) : null);
 }

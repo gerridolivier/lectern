@@ -28,9 +28,14 @@ export const READ_FUNCTIONS = new Set([
   "mod_h5pactivity_get_h5pactivities_by_courses",
   "mod_lesson_get_lessons_by_courses",
   "mod_page_get_pages_by_courses",
+  "mod_quiz_get_attempt_access_information",
+  "mod_quiz_get_attempt_data",
   "mod_quiz_get_attempt_review",
+  "mod_quiz_get_attempt_summary",
+  "mod_quiz_get_quiz_access_information",
   "mod_quiz_get_quizzes_by_courses",
   "mod_quiz_get_user_attempts",
+  "mod_quiz_get_user_best_grade",
   "mod_scorm_get_scorms_by_courses",
   "mod_wiki_get_wikis_by_courses",
   "mod_workshop_get_workshops_by_courses",
@@ -45,10 +50,15 @@ export const WRITE_FUNCTIONS = new Set([
   "core_message_mark_all_notifications_as_read",
   "core_message_send_messages_to_conversation",
   "core_user_update_user_preferences",
+  "mod_assign_save_submission",
+  "mod_assign_submit_for_grading",
   "mod_choice_submit_choice_response",
   "mod_forum_add_discussion",
   "mod_forum_add_discussion_post",
   "mod_forum_set_subscription_state",
+  "mod_quiz_process_attempt",
+  "mod_quiz_save_attempt",
+  "mod_quiz_start_attempt",
 ]);
 
 const MAX_PARALLEL = 6;
@@ -80,12 +90,14 @@ export function flatten(params, prefix = "", out = []) {
 
 // URLSearchParams makes fetch send application/x-www-form-urlencoded, which
 // needs no CORS preflight. Moodle doesn't answer preflights for its API.
-export async function postForm(url, fields, { fetch: send = globalThis.fetch, timeout = 30000 } = {}) {
+export const postForm = (url, fields, options) => post(url, new URLSearchParams(fields), options);
+
+async function post(url, body, { fetch: send = globalThis.fetch, timeout = 30000 } = {}) {
   let response;
   try {
     response = await send(url, {
       ...SAFE_REQUEST,
-      body: new URLSearchParams(fields),
+      body,
       signal: AbortSignal.timeout(timeout),
     });
   } catch (error) {
@@ -126,15 +138,18 @@ export function createClient({ base, token, userid = null, fetch: send = (...arg
   const waiting = [];
   let active = 0;
   let closed = false;
+  let turn = 0;
 
   async function slot(work) {
-    if (active >= MAX_PARALLEL) await new Promise((resolve) => waiting.push(resolve));
+    if (active >= MAX_PARALLEL) await new Promise((go) => waiting.push({ go, turn }));
     else active++;
     try {
       return await work();
     } finally {
-      const next = waiting.shift();
-      if (next) next();
+      // The page on screen goes before whatever an earlier page still wants.
+      const first = waiting.findIndex((w) => w.turn === turn);
+      const [next] = waiting.splice(Math.max(0, first), 1);
+      if (next) next.go();
       else active--;
     }
   }
@@ -216,9 +231,40 @@ export function createClient({ base, token, userid = null, fetch: send = (...arg
       });
     },
 
+    // Puts files in a private drafts folder in Moodle, one request each.
+    // Nothing is handed in until a later write() names the folder. Moodle
+    // may clean up a name, so the stored names are returned.
+    async upload(files) {
+      if (closed) throw new MoodleError("invalidtoken");
+      let id = 0;
+      const names = [];
+      for (const { name, blob } of files) {
+        const body = new FormData();
+        body.append("token", token);
+        body.append("itemid", String(id));
+        body.append("filepath", "/");
+        body.append("file", blob, name);
+        const [stored] = await slot(async () => {
+          const response = await post(`${base}/webservice/upload.php`, body, { fetch: send, timeout: 600000 });
+          const result = await readJson(response);
+          if (!Array.isArray(result)) throw new MoodleError(result?.errorcode || "badresponse");
+          return result;
+        });
+        if (stored?.errortype) throw new MoodleError(stored.errortype);
+        if (!(Number(stored?.itemid) > 0) || !stored.filename) throw new MoodleError("badresponse");
+        id = Number(stored.itemid);
+        names.push(stored.filename);
+      }
+      if (!id) throw new MoodleError("badfile");
+      return { id, names };
+    },
+
     clear: () => cache.clear(),
 
     // After sign-out nothing may use this token again from this page.
+    startPage() {
+      turn++;
+    },
     close() {
       closed = true;
       cache.clear();

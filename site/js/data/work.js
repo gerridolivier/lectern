@@ -3,6 +3,7 @@
 // instance id; web addresses use the course module id (cmid).
 import { isSignedOutError } from "../core/errors.js";
 import { epoch, plain, withoutTricks } from "../core/text.js";
+import { submissionForm } from "./handin.js";
 import { byDue, gradeString, httpUrl, listCourses, settle } from "./courses.js";
 
 const DAY = 86400;
@@ -40,7 +41,8 @@ export function readStatus(data) {
   };
 }
 
-export async function todo(client, { now, days = 60 }) {
+// `update(items)` gets what is known to be outstanding so far.
+export async function todo(client, { now, days = 60, update }) {
   const courses = await listCourses(client);
   if (!courses.length) return { items: [], problems: [] };
   const courseNames = names(courses);
@@ -95,19 +97,14 @@ export async function todo(client, { now, days = 60 }) {
   const unread = (source) =>
     problems.push(`Couldn't check ${plain(source.name)} in ${courseNames.get(source.course) || "a course"}, so it is still listed.`);
 
-  const [statuses, attempts] = await Promise.all([
-    settle(assignments, (a) => submissionStatus(client, a), { tolerant: true }),
-    settle(quizzes, (q) => client.call("mod_quiz_get_user_attempts", { quizid: q.id, status: "all" }), { tolerant: true }),
-  ]);
-
-  assignments.forEach((a, i) => {
+  const checkAssignment = (a, result) => {
     let due = epoch(a.duedate);
-    if (statuses[i].status === "rejected") {
+    if (result.status === "rejected") {
       unread(a);
       items.push(item("assignment", a, a.cmid, due, "not_submitted"));
       return;
     }
-    const { state, extension } = readStatus(statuses[i].value);
+    const { state, extension } = readStatus(result.value);
     if (state === "submitted" || state === "graded") {
       finished.push(item("assignment", a, a.cmid, due, state).url);
       return;
@@ -121,13 +118,13 @@ export async function todo(client, { now, days = 60 }) {
     }
     if (due && due > horizon) return;
     items.push(item("assignment", a, a.cmid, due, state));
-  });
+  };
 
-  quizzes.forEach((q, i) => {
+  const checkQuiz = (q, result) => {
     let state = "not_started";
-    if (attempts[i].status === "rejected") unread(q);
+    if (result.status === "rejected") unread(q);
     else {
-      const taken = attempts[i].value.attempts ?? [];
+      const taken = result.value.attempts ?? [];
       if (taken.some((a) => a.state === "inprogress" || a.state === "overdue")) state = "in_progress";
       else if (taken.some((a) => a.state === "finished")) {
         finished.push(item("quiz", q, q.coursemodule, null, state).url);
@@ -135,7 +132,14 @@ export async function todo(client, { now, days = 60 }) {
       }
     }
     items.push(item("quiz", q, q.coursemodule, epoch(q.timeclose), state));
-  });
+  };
+
+  const report = () => update?.([...items].sort(byDue));
+  await Promise.all([
+    settle(assignments, (a) => submissionStatus(client, a), { tolerant: true, each: (result, i) => { checkAssignment(assignments[i], result); report(); } }),
+    settle(quizzes, (q) => client.call("mod_quiz_get_user_attempts", { quizid: q.id, status: "all" }),
+      { tolerant: true, each: (result, i) => { checkQuiz(quizzes[i], result); report(); } }),
+  ]);
 
   return { items: items.sort(byDue), problems, finished };
 }
@@ -163,6 +167,7 @@ export async function assignment(client, cmid) {
     opens: epoch(a.allowsubmissionsfromdate),
     cutoff: epoch(a.cutoffdate),
     extension: data ? readStatus(data).extension : null,
+    form: submissionForm(client, a, data),
     files,
   };
 }
@@ -191,7 +196,9 @@ function describe(client, a, courseName, data) {
   };
 }
 
-export async function assignmentDetails(client) {
+// `started(items)` gets every assignment with the state "checking", and
+// `update(item)` each one again when its state is known.
+export async function assignmentDetails(client, { started, update } = {}) {
   const courses = await listCourses(client);
   if (!courses.length) return { items: [], problems: [] };
   const courseNames = names(courses);
@@ -199,13 +206,15 @@ export async function assignmentDetails(client) {
   const list = await client.call("mod_assign_get_assignments", { courseids: courses.map((c) => c.id) });
   noteWarnings(problems, list, "assignments", courseNames);
   const assignments = flatAssignments(list);
-  const statuses = await settle(assignments, (a) => submissionStatus(client, a), { tolerant: true });
-
-  const items = assignments.map((a, i) => {
-    const data = statuses[i].status === "fulfilled" ? statuses[i].value : null;
-    const courseName = courseNames.get(a.course) || "";
-    if (!data) problems.push(`Couldn't check ${plain(a.name)} in ${courseName || "a course"}.`);
-    return describe(client, a, courseName, data);
-  });
+  const describeOne = (a, data) => describe(client, a, courseNames.get(a.course) || "", data);
+  started?.(assignments.map((a) => ({ ...describeOne(a, null), state: "checking" })).sort(byDue));
+  const items = [];
+  await settle(assignments, (a) => submissionStatus(client, a), { tolerant: true, each: (result, i) => {
+    const a = assignments[i];
+    if (result.status === "rejected") problems.push(`Couldn't check ${plain(a.name)} in ${courseNames.get(a.course) || "a course"}.`);
+    const item = describeOne(a, result.status === "fulfilled" ? result.value : null);
+    items.push(item);
+    update?.(item);
+  } });
   return { items: items.sort(byDue), problems };
 }

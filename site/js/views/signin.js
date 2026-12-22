@@ -146,7 +146,7 @@ export function render({ notice = "", onSignedIn, cancel = "" }) {
         h("li", {}, "Sign in as usual. Moodle then shows a link to open its app."),
         h("li", {}, "Right-click that link (or press and hold), copy it, and paste it here.")),
       form([
-        field("Link from Moodle", { name: "link", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Paste the link" }),
+        field("Link from Moodle", { name: "link", type: "text", class: "masked", autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "Paste the link" }),
         h("p", { class: "muted" }, "That link works like a password. Don't share it with anyone."),
         keepBox(),
       ], "Connect", async (node) => {

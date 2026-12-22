@@ -3,7 +3,7 @@ import { h, route, setMoodleName } from "./core/dom.js";
 import { explain, isSignedOutError } from "./core/errors.js";
 import { releasePageImages } from "./core/files.js";
 import { createClient } from "./core/moodle.js";
-import { activeSite, loadSites, onSiteChange, removeSite, savedFor, setActive } from "./core/storage.js";
+import { activeSite, loadFont, loadSites, onSiteChange, removeSite, saveFont, savedFor, setActive } from "./core/storage.js";
 import * as settings from "./views/settings.js";
 import * as signin from "./views/signin.js";
 import * as today from "./views/today.js";
@@ -12,7 +12,7 @@ import * as course from "./views/course.js";
 import * as assignments from "./views/assignments.js";
 import * as grades from "./views/grades.js";
 import * as calendar from "./views/calendar.js";
-import * as news from "./views/news.js";
+import * as announcements from "./views/announcements.js";
 import * as notifications from "./views/notifications.js";
 import * as account from "./views/account.js";
 import * as assignment from "./views/assignment.js";
@@ -21,26 +21,32 @@ import * as discussion from "./views/discussion.js";
 import * as forum from "./views/forum.js";
 import * as forums from "./views/forums.js";
 import * as messages from "./views/messages.js";
+import * as quiz from "./views/quiz.js";
+import * as quizzes from "./views/quizzes.js";
 import * as search from "./views/search.js";
 
 const add = { title: "Add a Moodle", render: () => signin.render({ onSignedIn, cancel: "#/account" }) };
 const ROUTES = {
-  today, courses, course, assignments, assignment, grades, calendar, news, notifications, account,
-  forums, forum, discussion, search, bookmarks, messages, settings, add,
+  today, courses, course, assignments, assignment, grades, calendar, announcements, notifications, account,
+  forums, forum, discussion, search, bookmarks, messages, settings, quizzes, quiz, add,
 };
 const NAV = [
-  ["today", "Today"], ["courses", "Courses"], ["assignments", "Assignments"], ["calendar", "Calendar"],
-  ["grades", "Grades"], ["news", "News"],
+  ["today", "Today"], ["courses", "Courses"], ["assignments", "Assignments"], ["quizzes", "Quizzes"], ["calendar", "Calendar"],
+  ["grades", "Grades"], ["announcements", "Announcements"],
 ];
 const MORE = [["search", "Search"], ["bookmarks", "Bookmarks"], ["notifications", "Notifications"], ["messages", "Messages"], ["settings", "Settings"]];
 // The list a detail page belongs to. Its number means nothing on another Moodle.
-const PARENT = { course: "courses", assignment: "assignments", forums: "courses", forum: "courses", discussion: "news", add: "account" };
+const PARENT = { course: "courses", assignment: "assignments", quiz: "quizzes", forums: "courses", forum: "courses", discussion: "announcements", add: "account" };
 
 const main = document.getElementById("main");
 const header = document.getElementById("header");
 let session = null; // {site, client, saved}
 let navigation = 0;
 let flash = null; // a message for the top of the next page
+// Work on the current page that would be lost by leaving it: {unsaved(),
+// leave() -> true to go on, stop()}. See `hold` below.
+let guard = null;
+let leaving = false;
 
 const nameOf = (site) => site.base.replace("https://", "");
 // Pages get everything about a site except the token.
@@ -130,6 +136,7 @@ function endSession(options) {
 }
 
 function showSignIn(notice = "") {
+  showFont(); // signing out forgets the choice
   navigation++;
   releasePageImages();
   drawHeader("");
@@ -142,6 +149,30 @@ function showSignIn(notice = "") {
   }));
 }
 
+function letGo() {
+  guard?.work.stop?.();
+  guard = null;
+}
+
+// The address changed. Give unfinished work a chance before anything closes.
+async function navigate() {
+  if (leaving) return; // the newest address is used once that is settled
+  if (guard) {
+    leaving = true;
+    const { work, address } = guard;
+    const on = await work.leave().catch(() => true);
+    leaving = false;
+    if (!on) {
+      history.replaceState(null, "", address);
+      return drawHeader(parseRoute().name);
+    }
+    letGo();
+  }
+  return show();
+}
+
+const notice = (message) => h("div", { class: "page flash" }, h("div", { class: "notice", role: "status" }, message));
+
 async function show() {
   if (!session) return loadSites().length ? begin() : showSignIn();
   const { name, params, query } = parseRoute();
@@ -150,17 +181,46 @@ async function show() {
   if (wanted === null) history.replaceState(null, "", route(location.hash.startsWith("#/") ? location.hash : "#/today"));
 
   const mine = ++navigation;
+  const here = () => mine === navigation;
   const view = ROUTES[name];
   document.title = `${view.title} · Lectern`;
   drawHeader(name);
   releasePageImages();
   main.setAttribute("aria-busy", "true");
   main.replaceChildren(h("p", { class: "loading", role: "status" }, "Loading…"));
+  main.dataset.filling = "";
+  let placed = null;
+  const place = (content) => {
+    if (!here() || content === placed) return; // the student has moved on
+    placed = content;
+    main.removeAttribute("aria-busy");
+    main.replaceChildren(...[flash && notice(flash), content].filter(Boolean));
+    flash = null;
+    scrollTo(0, 0);
+    const target = content.querySelector("[data-focus]");
+    (target || main).focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  };
   let content;
   try {
+    session.client.startPage();
     content = await view.render({
+      // Shows a page that is still being filled in. Return the same node.
+      show: place,
       client: session.client, site: publicSite(session.site), sites: loadSites().map(publicSite), params, query,
-      now: Math.floor(Date.now() / 1000), saved: session.saved, signOut, refresh: () => mine === navigation && show(), go: (hash) => { location.hash = route(hash); },
+      now: Math.floor(Date.now() / 1000), saved: session.saved, signOut, 
+      // A page the student has left can't redraw or move them.
+      refresh: () => { if (here()) { letGo(); show(); } },
+      go: (hash) => { if (here()) location.hash = route(hash); },
+      hold: (work) => { if (here()) guard = { work, address: location.hash }; else work.stop?.(); },
+      font: loadFont(),
+      setFont: (name) => { saveFont(name); showFont(); },
+      // For news about a page the student has already left.
+      tell: (message) => {
+        if (here()) return;
+        if (main.hasAttribute("aria-busy")) flash = message;
+        else main.prepend(notice(message));
+      },
     });
   } catch (error) {
     if (mine !== navigation) return;
@@ -171,14 +231,13 @@ async function show() {
     content = h("div", { class: "page" }, h("h1", {}, view.title), h("div", { class: "error", role: "alert" }, h("p", {}, explain(error)),
       h("button", { type: "button", onclick: show }, "Try again")));
   }
-  if (mine !== navigation) return; // the student has moved on
-  main.removeAttribute("aria-busy");
-  main.replaceChildren(...[flash && h("div", { class: "page flash" }, h("div", { class: "notice", role: "status" }, flash)), content].filter(Boolean));
-  flash = null;
-  scrollTo(0, 0);
-  const target = content.querySelector("[data-focus]");
-  (target || main).focus({ preventScroll: true });
-  target?.scrollIntoView({ block: "center" });
+  place(content);
+  if (here()) delete main.dataset.filling;
+}
+
+// The colours and spacing stay; css/app.css has the fonts for each name.
+function showFont() {
+  document.documentElement.dataset.font = loadFont();
 }
 
 function signOut(id) {
@@ -210,6 +269,7 @@ function begin() {
     history.replaceState(null, "", "#/today");
   }
   setActive(site.id);
+  showFont();
   setMoodleName(nameOf(site));
   const saved = savedFor(site);
   session = { site, client: createClient(site), saved: { ...saved, toggleMark: (mark) => {
@@ -220,13 +280,14 @@ function begin() {
   show();
 }
 
-addEventListener("hashchange", show);
+addEventListener("hashchange", navigate);
+addEventListener("beforeunload", (event) => { if (guard?.work.unsaved()) event.preventDefault(); });
 // "Skip to content" must move focus, not change the page.
 document.querySelector(".skip-link").addEventListener("click", (event) => {
   event.preventDefault();
   main.focus();
 });
-onSiteChange(() => session?.site, () => location.reload());
+onSiteChange(() => session?.site, () => { letGo(); location.reload(); });
 // A page restored by the back button after sign-out must not show old data.
 addEventListener("pageshow", (event) => event.persisted && location.reload());
 begin();

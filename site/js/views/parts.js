@@ -47,9 +47,27 @@ export async function attempt(promise) {
   }
 }
 
+export const loading = (text = "Loading…") => h("p", { class: "muted" }, text);
+
+// Puts a newer version of a list item in place, keeping the keyboard there.
+export function swap(old, fresh) {
+  const focused = old.contains(document.activeElement);
+  old.replaceWith(fresh);
+  if (focused) fresh.querySelector("a, button, summary")?.focus({ preventScroll: true });
+  return fresh;
+}
+
+// Puts `nodes` in this order without touching the ones already in place, so
+// nothing the student opened or focused is disturbed.
+export function arrange(list, nodes) {
+  const wanted = new Set(nodes);
+  for (const child of [...list.children]) if (!wanted.has(child)) child.remove();
+  nodes.forEach((node, i) => { if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null); });
+}
+
 // Shows "Loading…", then the finished node, or the reason it failed.
 export function later(work) {
-  const box = h("div", { "aria-busy": "true" }, h("p", { class: "muted" }, "Loading…"));
+  const box = h("div", { "aria-busy": "true" }, loading());
   work().catch((error) => h("div", { class: "error", role: "alert" }, h("p", {}, explain(error))))
     .then((node) => { box.replaceChildren(node); box.removeAttribute("aria-busy"); });
   return box;

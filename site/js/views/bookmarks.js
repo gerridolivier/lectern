@@ -3,7 +3,7 @@ import { chip, empty, page } from "./parts.js";
 
 export const title = "Bookmarks";
 
-const GROUPS = { course: "Courses", item: "Activities", assignment: "Assignments", quiz: "Quizzes", event: "Calendar", discussion: "Discussions", grade: "Grades", news: "News" };
+const GROUPS = { course: "Courses", item: "Activities", assignment: "Assignments", quiz: "Quizzes", event: "Calendar", discussion: "Discussions", grade: "Grades", news: "Announcements" };
 
 export async function render(ctx) {
   const box = h("div", {});

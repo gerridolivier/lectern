@@ -11,8 +11,10 @@ ever serves these files.
    function that isn't on one of its two lists.
    **Changes happen only on a click.** `WRITE_FUNCTIONS` lists the calls that
    change something. They go through `client.write()`, which only
-   `js/data/actions.js` may use, and which never repeats a request: no answer
-   is reported as "check in Moodle", not tried again. Opening a page must
+   `actions.js`, `attempt.js` and `handin.js` in `js/data/` may use. It never
+   repeats a request: no answer is reported as "check in Moodle", not tried
+   again. The one exception is saving quiz answers, where sending the same
+   answer twice is harmless. Opening a page must
    never change anything. Adding a function to either list is a security
    decision, and a test pins both.
 2. **The token never goes in a URL**, a log, an error message, the DOM or
@@ -22,8 +24,9 @@ ever serves these files.
    own HTML goes through `renderMoodle()` in `js/core/sanitize.js`, which
    rebuilds it from an allow-list. `innerHTML` and friends are banned and
    Trusted Types blocks them.
-4. **No third-party anything**: no CDN, fonts, analytics or npm packages in
-   `site/`. No inline scripts or styles, no `style="..."` attributes.
+4. **No third-party anything**: no CDN, analytics or npm packages in `site/`, and
+   nothing loads from another site. The fonts in `fonts/` are our own copies,
+   under the SIL Open Font License. No inline scripts or styles, no `style="..."` attributes.
 5. **Files are downloaded, never opened on our origin.** A blob page would
    run with access to the token. The one exception is `previewPdf()` in
    `js/core/files.js`: it checks that the file starts like a PDF and always
@@ -33,7 +36,8 @@ ever serves these files.
 6. **Nothing from the address bar is trusted.** Ids are parsed as positive
    integers. The Moodle address is never prefilled from a link.
 7. **Moodle responses are kept in memory only**, never written to storage.
-   Storage holds the sign-ins, bookmarks and which course sections were open.
+   Storage holds the sign-ins, bookmarks, which course sections were open
+   and the font.
    Signing out removes them for that Moodle.
 8. **Every link names its Moodle** (`?m=`). Course 5 on one Moodle is not
    course 5 on another, so a link for a Moodle that isn't signed in opens
@@ -100,6 +104,37 @@ js/data/actions.js
   readAllNotifications, readConversation, sendMessage, savePreference
      change something in Moodle; throw if Moodle didn't confirm it
 
+js/data/handin.js
+  submissionForm(client, assignment, status) -> what can be handed in, or why not here
+  saveSubmission(client, form, {text, keep, add, agreed}), handIn(client, form, {agreed})
+     Moodle replaces the whole submission on every save, so everything is
+     sent again, and the result is read back
+
+js/data/quizzes.js
+  listQuizzes, findQuiz, attemptsOf, withAttempts, bestGrade, access,
+  loadAttempt(client, quiz, id, password), review(client, quiz, id)
+
+js/data/attempt.js
+  startAttempt, saveAnswers, submitAttempt
+     a question is sent whole or not at all; every save is read back,
+     because Moodle says "saved" even when it dropped the answer
+  changedElsewhere: checked before handing in, which sends every question
+
+A page that needs many answers calls `ctx.show(node)` as soon as it has
+something to show, keeps filling in that node, and returns it at the end. Data
+functions report each answer through `update`. Requests of the page on screen
+go before those an earlier page still has waiting.
+
+A page with work that could be lost calls `ctx.hold({unsaved, leave, stop})`.
+The router waits for `leave()` before it closes anything. `ctx.tell()` reports
+on something the student has already left.
+
+js/core/question.js
+  renderQuestion({html, type}, client, {prefix}) -> {node, answerable, reason,
+     fields(), answered(), ...}. Draws a quiz question from the same allow-list
+     as other Moodle HTML plus form fields whose names start with `prefix`.
+     Question types that need Moodle's own scripts are shown but never sent
+
 js/data/messages.js
   conversations(client) -> [...] or null when messaging is turned off
   conversation(client, id) -> {name, messages: [{id, mine, author, textHtml, time}]}
@@ -122,7 +157,8 @@ js/data/news.js
 `export async function render(ctx) -> Node`, plus `export const title`.
 `ctx = {client, site: {id, name, label, base, fullname}, sites, params: [string],
 query: URLSearchParams, now, saved, signOut(id), go(hash), refresh()}`.
-`saved` holds this Moodle's bookmarks and open sections.
+`saved` holds this Moodle's bookmarks and open sections. `font` and
+`setFont(name)` are the font choice; `css/app.css` has the fonts for each name.
 `params` is the hash path after the page name. Use `positiveInt()` on ids.
 Throw on failure; `main.js` shows the message.
 

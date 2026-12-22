@@ -68,13 +68,12 @@ export async function render({ client, params, query, saved }) {
   const forumIds = new Map((forumList.value ?? []).map((f) => [f.cmid, f.id]));
 
   // The status labels take a call per quiz and assignment, so the course is
-  // shown first and they are filled in when they arrive.
+  // shown first and each is filled in when it arrives.
   const progressLine = h("p", { class: "muted", role: "status" });
-  const status = courseProgress(client, id).catch(() => ({ states: new Map(), progress: null }));
   const showProgress = (progress) => {
     if (progress?.total) progressLine.textContent = `${progress.done} of ${count(progress.total, "activity", "activities")} complete`;
   };
-  status.then(({ progress }) => showProgress(progress));
+  const marks = new Map(); // cmid -> draws what is known about that activity
 
   const wantedItem = positiveInt(query.get("item"));
   const wantedSection = positiveInt(query.get("section"));
@@ -83,21 +82,21 @@ export async function render({ client, params, query, saved }) {
     const off = !module.available;
     const state = h("span", {});
     const doneBox = h("span", {});
-    if (!off) status.then(({ states, progress }) => {
-      const draw = (current) => {
+    if (!off) {
+      const draw = (current, progress, again = false) => {
         state.replaceChildren(...(current ? [stateChip(current)] : []));
-        if (!progress?.manual.has(module.cmid)) return;
+        if (!progress?.manual.has(module.cmid) || (doneBox.firstChild && !again)) return;
         const done = current === "completed";
         doneBox.replaceChildren(actionButton(done ? "Mark as not done" : "Mark as done", "Saving…", async () => {
           await markDone(client, module.cmid, !done);
           progress.done += done ? -1 : 1;
           showProgress(progress);
-          draw(done ? null : "completed");
+          draw(done ? null : "completed", progress, true);
           doneBox.querySelector("button").focus();
         }, { name: module.name }));
       };
-      draw(states.get(module.cmid));
-    });
+      marks.set(module.cmid, draw);
+    }
     const panel = canOpen(module) ? activityPanel(client, id, module) : null;
     const wanted = module.cmid === wantedItem;
     const item = h("li", { class: off ? "module unavailable" : "module", "data-focus": wanted, tabindex: wanted ? -1 : null },
@@ -110,6 +109,7 @@ export async function render({ client, params, query, saved }) {
           doneBox,
           panel?.button,
           module.type === "assign" ? h("a", { class: "button", href: `#/assignment/${module.cmid}` }, "Open assignment") : null,
+          module.type === "quiz" && module.available ? h("a", { class: "button", href: `#/quiz/${module.cmid}` }, "Open quiz") : null,
           forumIds.has(module.cmid) ? h("a", { class: "button", href: `#/forum/${forumIds.get(module.cmid)}` }, "Open forum") : null,
           module.link ? h("a", { class: "button", href: module.link }, "Open the link") : null,
           moodleLink(module.url, module.name)),
@@ -118,6 +118,7 @@ export async function render({ client, params, query, saved }) {
     if (off) return item;
     return markable(saved, item, module.type === "assign"
       ? { type: "assignment", id: module.cmid, label: module.name, href: `#/assignment/${module.cmid}` }
+      : module.type === "quiz" ? { type: "quiz", id: module.cmid, label: module.name, href: `#/quiz/${module.cmid}` }
       : { type: "item", id: module.cmid, label: module.name, href: `#/course/${id}?item=${module.cmid}` });
   }
 
@@ -140,10 +141,15 @@ export async function render({ client, params, query, saved }) {
   const setAll = (open) => folds.forEach((node) => { node.open = open; });
   const news = forumList.value?.some((f) => f.isNews);
 
+  courseProgress(client, id, (states, progress, cmid) => {
+    showProgress(progress);
+    for (const [key, draw] of cmid ? [[cmid, marks.get(cmid)]] : marks) draw?.(states.get(key), progress);
+  }).catch(() => {});
+
   return page(course?.name || "Course",
     h("p", { class: "actions" },
       h("a", { class: "tap", href: "#/courses" }, "All courses"),
-      news ? h("a", { class: "tap", href: `#/news?course=${id}` }, "Announcements") : null,
+      news ? h("a", { class: "tap", href: `#/announcements?course=${id}` }, "Announcements") : null,
       forumIds.size ? h("a", { class: "tap", href: `#/forums/${id}` }, `Forums (${forumIds.size})`) : null,
       moodleLink(course?.url, course?.name)),
     progressLine,
