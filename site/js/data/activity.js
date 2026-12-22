@@ -59,7 +59,9 @@ export async function activity(client, courseId, { type, instance }) {
 export const chapterHtml = async (client, url) => (await client.file(url)).text();
 
 // Never fails, except when the sign-in is gone: the course is useful without it.
-export async function courseProgress(client, courseId) {
+// `update(states, progress, cmid)` follows every answer; without a cmid, any
+// activity may have changed.
+export async function courseProgress(client, courseId, update = () => {}) {
   const states = new Map();
   let progress = null;
   const quietly = async (work) => {
@@ -75,23 +77,28 @@ export async function courseProgress(client, courseId) {
     const isDone = (s) => ("isoverallcomplete" in s ? Boolean(s.isoverallcomplete) : s.state === 1 || s.state === 2);
     progress = { done: statuses.filter(isDone).length, total: statuses.length, manual: new Set(statuses.filter((s) => s.tracking === 1).map((s) => s.cmid)) };
     for (const s of statuses) if (isDone(s)) states.set(s.cmid, "completed");
+    update(states, progress);
   });
   await Promise.all([
     quietly(async () => {
       const { courses = [] } = await client.call("mod_assign_get_assignments", { courseids: [courseId] });
       const list = courses.flatMap((c) => c.assignments ?? []);
-      const results = await settle(list, (a) => client.call("mod_assign_get_submission_status", { assignid: a.id }), { tolerant: true });
-      list.forEach((a, i) => results[i].status === "fulfilled" && states.set(a.cmid, readStatus(results[i].value).state));
+      await settle(list, (a) => client.call("mod_assign_get_submission_status", { assignid: a.id }), { tolerant: true, each: (result, i) => {
+        if (result.status !== "fulfilled") return;
+        states.set(list[i].cmid, readStatus(result.value).state);
+        update(states, progress, list[i].cmid);
+      } });
     }),
     quietly(async () => {
       const { quizzes = [] } = await client.call("mod_quiz_get_quizzes_by_courses", { courseids: [courseId] });
-      const results = await settle(quizzes, (q) => client.call("mod_quiz_get_user_attempts", { quizid: q.id, status: "all" }), { tolerant: true });
-      quizzes.forEach((q, i) => {
-        if (results[i].status !== "fulfilled") return;
-        const attempts = results[i].value.attempts ?? [];
-        states.set(q.coursemodule, attempts.some((a) => ["inprogress", "overdue"].includes(a.state)) ? "in_progress"
+      await settle(quizzes, (q) => client.call("mod_quiz_get_user_attempts", { quizid: q.id, status: "all" }), { tolerant: true, each: (result, i) => {
+        if (result.status !== "fulfilled") return;
+        const attempts = result.value.attempts ?? [];
+        const cmid = quizzes[i].coursemodule;
+        states.set(cmid, attempts.some((a) => ["inprogress", "overdue"].includes(a.state)) ? "in_progress"
           : attempts.some((a) => a.state === "finished") ? "submitted" : "not_started");
-      });
+        update(states, progress, cmid);
+      } });
     }),
   ]);
   return { states, progress };

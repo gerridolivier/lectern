@@ -176,14 +176,14 @@ async function run(name, part) {
 
   async function open(options = {}) {
     const context = await browser.newContext({ viewport: { width: 1200, height: 850 }, acceptDownloads: true, ...options });
-    await context.route((url) => url.origin !== site && url.protocol !== "blob:" && url.protocol !== "data:", async (route) => {
+    await context.route((url) => url.origin !== site && !["blob:", "data:", "chrome-extension:", "chrome:"].includes(url.protocol), async (route) => {
       const request = route.request();
       const url = new URL(request.url());
       const body = new URLSearchParams(request.postData() || "");
       requests.push({ url: request.url(), method: request.method(), headers: request.headers(), body });
       const reply = async (data) => route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, contentType: "application/json", body: JSON.stringify(await data) });
       if (![BASE, OTHER].includes(url.origin)) {
-        problems.push("request to " + url.origin);
+        problems.push("request to " + (url.origin === "null" ? url.href.slice(0, 60) : url.origin));
         return route.abort();
       }
       if (url.pathname.endsWith("/launch.php")) {
@@ -215,6 +215,7 @@ async function run(name, part) {
         if (!file || !sent.includes(TOKEN)) problems.push("bad upload");
         return reply(answers.upload(file));
       }
+      if (state.hold?.(body)) await state.held; // an answer that takes its time
       const answer = answers[body.get("wsfunction")];
       if (!answer || body.get("wstoken") !== TOKEN) problems.push("unexpected call " + body.get("wsfunction"));
       return reply(answer ? answer(body) : { exception: "x", errorcode: "invalidparameter" });
@@ -236,7 +237,7 @@ async function run(name, part) {
     }
     throw new Error(`${name}: timed out waiting for ${what}. Problems so far: ${JSON.stringify(problems)}`);
   };
-  const settled = (page) => until(page, () => !document.querySelector("#main[aria-busy], #main .loading"), "the page to load");
+  const settled = (page) => until(page, () => !document.querySelector("#main[aria-busy], #main[data-filling], #main .loading"), "the page to load");
   const go = async (page, hash) => {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await page.waitForTimeout(80);
@@ -317,6 +318,48 @@ async function run(name, part) {
     await go(page, "#/account");
     await page.getByRole("button", { name: "Check the connection" }).click();
     await page.getByText("Not offered by this Moodle").first().waitFor();
+  }
+
+  // Pages show what has arrived while the rest is still on its way.
+  async function fillingIn(page) {
+    let release;
+    const wait = async (hold, hash, during, after) => {
+      await go(page, "#/bookmarks");
+      await page.evaluate(() => { location.hash = "#/bookmarks"; });
+      await page.reload(); // forget earlier answers
+      await settled(page);
+      state.hold = hold;
+      state.held = new Promise((done) => { release = done; });
+      await page.evaluate((h) => { location.hash = h; }, hash);
+      await during();
+      assert.ok(await page.evaluate(() => "filling" in document.querySelector("#main").dataset), hash + " is still filling in");
+      state.hold = null;
+      release();
+      await settled(page);
+      await after();
+    };
+    const main = page.locator("#main");
+    const slowCourse = (b) => b.get("wsfunction") === "gradereport_user_get_grade_items" && b.get("courseid") !== "101";
+    await wait(slowCourse, "#/grades", async () => {
+      await main.locator(".grade-table").first().waitFor();
+      assert.ok(await main.getByText("Loading…").count() > 0, "the slow courses say so");
+      await page.getByLabel("Only show items with a mark").check();
+    }, async () => assert.equal(await main.getByText("Loading…").count(), 0));
+    await wait((b) => b.get("wsfunction") === "mod_assign_get_submission_status", "#/assignments", async () => {
+      await main.getByText("Checking…").first().waitFor();
+      await main.getByRole("link", { name: "Lab report", exact: true }).focus();
+    }, async () => {
+      assert.equal(await main.getByText("Checking…").count(), 0);
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), "Lab report", "the keyboard stays where it was");
+    });
+    await wait((b) => b.get("wsfunction") === "mod_quiz_get_user_attempts", "#/quizzes", () => main.getByText("Checking…").first().waitFor(),
+      async () => assert.equal(await main.getByText("Checking…").count(), 0));
+    await wait((b) => /submission_status|user_attempts/.test(b.get("wsfunction")), "#/today", async () => {
+      await main.getByRole("link", { name: "All news" }).waitFor();
+      await main.getByText("Checking your work…").waitFor();
+    }, async () => assert.equal(await main.getByText("Checking your work…").count(), 0));
+    await wait((b) => b.get("wsfunction") === "mod_forum_get_forum_discussions", "#/news", () => main.getByText("Loading announcements…").waitFor(),
+      async () => assert.equal(await main.getByText("Loading announcements…").count(), 0));
   }
 
   async function takeQuiz(page) {
@@ -635,6 +678,7 @@ async function run(name, part) {
   await page.locator(".nav").waitFor();
   await settled(page);
   if (part === "changes") {
+    await fillingIn(page);
     await acting(page);
     await handInWork(page);
     await takeQuiz(page);
@@ -821,7 +865,10 @@ async function run(name, part) {
     assert.ok(!request.headers.referer && !request.headers.cookie, "no referrer or cookies to " + request.url);
     if (request.body.has("password")) assert.ok([BASE, OTHER].some((base) => request.url === base + "/login/token.php"));
   }
-  assert.deepEqual([...new Set(problems)], []);
+  // Older full Chromium builds log what they refused while parsing Moodle's
+  // HTML into its inert document. Nothing ran: window.pwned is checked above.
+  const refused = /^console: (Applying inline style|Executing inline event handler) violates/;
+  assert.deepEqual([...new Set(problems)].filter((p) => !(process.env.CHROMIUM && refused.test(p))), []);
   await browser.close();
   server.close();
   console.log(`${name} ${part}: ok (${requests.length} faked requests)`);

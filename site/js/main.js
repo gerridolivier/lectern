@@ -187,9 +187,25 @@ async function show() {
   releasePageImages();
   main.setAttribute("aria-busy", "true");
   main.replaceChildren(h("p", { class: "loading", role: "status" }, "Loading…"));
+  main.dataset.filling = "";
+  let placed = null;
+  const place = (content) => {
+    if (!here() || content === placed) return; // the student has moved on
+    placed = content;
+    main.removeAttribute("aria-busy");
+    main.replaceChildren(...[flash && notice(flash), content].filter(Boolean));
+    flash = null;
+    scrollTo(0, 0);
+    const target = content.querySelector("[data-focus]");
+    (target || main).focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  };
   let content;
   try {
+    session.client.startPage();
     content = await view.render({
+      // Shows a page that is still being filled in. Return the same node.
+      show: place,
       client: session.client, site: publicSite(session.site), sites: loadSites().map(publicSite), params, query,
       now: Math.floor(Date.now() / 1000), saved: session.saved, signOut, 
       // A page the student has left can't redraw or move them.
@@ -212,14 +228,8 @@ async function show() {
     content = h("div", { class: "page" }, h("h1", {}, view.title), h("div", { class: "error", role: "alert" }, h("p", {}, explain(error)),
       h("button", { type: "button", onclick: show }, "Try again")));
   }
-  if (mine !== navigation) return; // the student has moved on
-  main.removeAttribute("aria-busy");
-  main.replaceChildren(...[flash && notice(flash), content].filter(Boolean));
-  flash = null;
-  scrollTo(0, 0);
-  const target = content.querySelector("[data-focus]");
-  (target || main).focus({ preventScroll: true });
-  target?.scrollIntoView({ block: "center" });
+  place(content);
+  if (here()) delete main.dataset.filling;
 }
 
 function signOut(id) {

@@ -508,3 +508,21 @@ test("quiz: an answer given in another tab is noticed before handing in", async 
   assert.deepEqual(await run([{ slot: 1, html: "x", fields: newer }], [mine, newer]), [], "a save that may have arrived is known");
   assert.deepEqual(await run([], [mine]), [1], "unreadable counts as changed");
 });
+
+test("grades: every course is announced first, then filled in one by one", async () => {
+  const log = [];
+  const waiting = {};
+  const client = fake({
+    core_enrol_get_users_courses: [{ id: 1, fullname: "A" }, { id: 2, fullname: "B" }, { id: 3, fullname: "C" }],
+    gradereport_user_get_grade_items: ({ courseid }) => new Promise((done, fail) => { waiting[courseid] = { done, fail }; }),
+  });
+  const all = grades(client, { first: 3, started: (list) => log.push(list.map((c) => c.courseName).join("")), update: (c) => log.push(c.courseName + (c.failed ? "!" : c.items.length)) });
+  await new Promise(setImmediate);
+  waiting[2].done({ usergrades: [{ gradeitems: [{ itemtype: "manual", itemname: "Test", graderaw: 5 }] }] });
+  await new Promise(setImmediate);
+  assert.deepEqual(log, ["CAB", "B1"], "one answer is shown while the others are still coming");
+  waiting[1].fail(new MoodleError("nopermissions"));
+  waiting[3].done({ usergrades: [] });
+  assert.deepEqual((await all).problems, ["Couldn't load marks for A."]);
+  assert.deepEqual(log, ["CAB", "B1", "A!", "C0"]);
+});

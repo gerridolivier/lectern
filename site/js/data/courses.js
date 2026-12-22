@@ -20,8 +20,13 @@ export const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.na
 
 // Runs one call per item. An expired sign-in always throws; so does a total
 // failure, unless the caller can still show something useful (tolerant).
-export async function settle(items, call, { tolerant = false } = {}) {
-  const results = await Promise.allSettled(items.map((item) => call(item)));
+// `each(result, index)` hears about every answer as soon as it arrives.
+export async function settle(items, call, { tolerant = false, each = null } = {}) {
+  const results = await Promise.all(items.map(async (item, i) => {
+    const [result] = await Promise.allSettled([call(item)]);
+    if (!isSignedOutError(result.reason)) each?.(result, i);
+    return result;
+  }));
   const failed = results.filter((r) => r.status === "rejected");
   const fatal = failed.find((r) => isSignedOutError(r.reason))
     ?? (!tolerant && items.length && failed.length === items.length ? failed[0] : null);

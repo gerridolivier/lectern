@@ -138,15 +138,18 @@ export function createClient({ base, token, userid = null, fetch: send = (...arg
   const waiting = [];
   let active = 0;
   let closed = false;
+  let turn = 0;
 
   async function slot(work) {
-    if (active >= MAX_PARALLEL) await new Promise((resolve) => waiting.push(resolve));
+    if (active >= MAX_PARALLEL) await new Promise((go) => waiting.push({ go, turn }));
     else active++;
     try {
       return await work();
     } finally {
-      const next = waiting.shift();
-      if (next) next();
+      // The page on screen goes before whatever an earlier page still wants.
+      const first = waiting.findIndex((w) => w.turn === turn);
+      const [next] = waiting.splice(Math.max(0, first), 1);
+      if (next) next.go();
       else active--;
     }
   }
@@ -259,6 +262,9 @@ export function createClient({ base, token, userid = null, fetch: send = (...arg
     clear: () => cache.clear(),
 
     // After sign-out nothing may use this token again from this page.
+    startPage() {
+      turn++;
+    },
     close() {
       closed = true;
       cache.clear();

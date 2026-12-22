@@ -118,6 +118,11 @@ js/data/attempt.js
      because Moodle says "saved" even when it dropped the answer
   changedElsewhere: checked before handing in, which sends every question
 
+A page that needs many answers calls `ctx.show(node)` as soon as it has
+something to show, keeps filling in that node, and returns it at the end. Data
+functions report each answer through `update`. Requests of the page on screen
+go before those an earlier page still has waiting.
+
 A page with work that could be lost calls `ctx.hold({unsaved, leave, stop})`.
 The router waits for `leave()` before it closes anything. `ctx.tell()` reports
 on something the student has already left.

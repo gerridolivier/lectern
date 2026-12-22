@@ -8,14 +8,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = fileURLToPath(new URL("../../site/", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 
-export const headers = Object.fromEntries(
+const readHeaders = () => Object.fromEntries(
   readFileSync(ROOT + "_headers", "utf8").split("\n").filter((l) => /^ {2}\S/.test(l))
     .map((l) => [l.slice(0, l.indexOf(":")).trim(), l.slice(l.indexOf(":") + 1).trim()]),
 );
+export const headers = readHeaders();
 
 export function start(port = 0) {
   const server = createServer(async (req, res) => {
     let path = null;
+    const headers = readHeaders(); // the pages change while this runs, so the rules must too
     try {
       const name = decodeURIComponent(new URL(req.url, "http://x").pathname);
       path = resolve(ROOT, "." + (name === "/" ? "/index.html" : name));

@@ -1,6 +1,6 @@
 import { h } from "../core/dom.js";
 import { bestGrade, listQuizzes, withAttempts } from "../data/quizzes.js";
-import { attempt, chip, courseLink, empty, later, markable, markText, moodleLink, page, when } from "./parts.js";
+import { attempt, chip, arrange, courseLink, empty, markable, markText, moodleLink, page, swap, when } from "./parts.js";
 
 export const title = "Quizzes";
 
@@ -17,7 +17,7 @@ function item(client, saved, quiz, now) {
   return markable(saved, h("li", { class: "card item" },
     h("h3", {}, h("a", { href }, quiz.name)),
     h("p", { class: "meta" },
-      quiz.attempts === null ? chip("Status unknown") : quiz.attempts.some(isOpen) ? chip("In progress", "info")
+      quiz.attempts === undefined ? chip("Checking…") : quiz.attempts === null ? chip("Status unknown") : quiz.attempts.some(isOpen) ? chip("In progress", "info")
         : finished ? chip(finished === 1 ? "Done" : `Done ${finished} times`, "good") : chip("Not started"),
       courseLink(quiz.courseId, quiz.courseName),
       quiz.opens > now ? h("span", {}, "Opens ", when(quiz.opens)) : null,
@@ -27,20 +27,41 @@ function item(client, saved, quiz, now) {
   { type: "quiz", id: quiz.cmid, label: quiz.name, href });
 }
 
-export async function render({ client, saved, now }) {
-  const quizzes = await listQuizzes(client);
+export async function render({ client, saved, now, show }) {
+  const quizzes = (await listQuizzes(client)).sort((a, b) => (a.closes ?? Infinity) - (b.closes ?? Infinity) || a.name.localeCompare(b.name));
   if (!quizzes.length) return page("Quizzes", empty("No quizzes in your courses."));
-  return page("Quizzes", later(async () => {
-    const list = (await withAttempts(client, quizzes)).sort((a, b) => (a.closes ?? Infinity) - (b.closes ?? Infinity) || a.name.localeCompare(b.name));
-    const going = list.filter((q) => q.attempts?.some(isOpen));
-    const rest = list.filter((q) => !going.includes(q));
-    const closed = (q) => q.closes && q.closes <= now;
-    const group = (heading, quizzesHere) => quizzesHere.length > 0 && h("section", { class: "group" }, h("h2", {}, heading, " ", h("span", { class: "muted" }, `(${quizzesHere.length})`)),
-      h("ul", { class: "list" }, quizzesHere.map((q) => item(client, saved, q, now))));
-    return h("div", {},
-      group("In progress", going),
-      group("Open", rest.filter((q) => !closed(q) && !(q.opens > now))),
-      group("Not open yet", rest.filter((q) => q.opens > now)),
-      group("Closed", rest.filter(closed).reverse()));
-  }));
+  const nodes = new Map(quizzes.map((quiz) => [quiz.id, item(client, saved, quiz, now)]));
+  const going = new Set();
+  const closed = (q) => q.closes && q.closes <= now;
+  const groups = [
+    ["In progress", (q) => going.has(q.id)],
+    ["Open", (q) => !closed(q) && !(q.opens > now)],
+    ["Not open yet", (q) => q.opens > now],
+    ["Closed", () => true],
+  ].map(([heading, fits]) => {
+    const total = h("span", { class: "muted" });
+    const list = h("ul", { class: "list" });
+    return { heading, fits, total, list, section: h("section", { class: "group" }, h("h2", {}, heading, " ", total), list) };
+  });
+  const draw = () => {
+    let rest = quizzes;
+    for (const { heading, fits, total, list, section } of groups) {
+      const mine = rest.filter(fits);
+      rest = rest.filter((q) => !mine.includes(q));
+      if (heading === "Closed") mine.reverse();
+      total.textContent = `(${mine.length})`;
+      section.hidden = !mine.length;
+      arrange(list, mine.map((q) => nodes.get(q.id)));
+    }
+  };
+  draw();
+  const content = page("Quizzes", groups.map(({ section }) => section));
+  show(content);
+  await withAttempts(client, quizzes, (quiz) => {
+    nodes.set(quiz.id, swap(nodes.get(quiz.id), item(client, saved, quiz, now)));
+    if (!quiz.attempts?.some(isOpen)) return;
+    going.add(quiz.id);
+    draw();
+  });
+  return content;
 }

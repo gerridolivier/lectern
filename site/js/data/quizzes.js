@@ -47,11 +47,10 @@ export async function attemptsOf(client, quiz) {
   });
 }
 
-// One call per quiz. A quiz that couldn't be read has `attempts: null`.
-export async function withAttempts(client, quizzes) {
-  const results = await settle(quizzes, (q) => attemptsOf(client, q), { tolerant: true });
-  return quizzes.map((quiz, i) => ({ ...quiz, attempts: results[i].status === "fulfilled" ? results[i].value : null }));
-}
+// One call per quiz, and one `update(quiz)` as each answer arrives. A quiz
+// that couldn't be read has `attempts: null`.
+export const withAttempts = (client, quizzes, update) =>
+  settle(quizzes, (q) => attemptsOf(client, q), { tolerant: true, each: (result, i) => update({ ...quizzes[i], attempts: result.value ?? null }) });
 
 export async function bestGrade(client, quiz) {
   const best = await client.call("mod_quiz_get_user_best_grade", { quizid: quiz.id });

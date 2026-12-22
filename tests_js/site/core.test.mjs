@@ -287,6 +287,25 @@ test("identical calls are shared, failures aren't kept, and a closed client is d
   assert.equal(calls, 2);
 });
 
+test("the page on screen goes before what an earlier page still wants", async () => {
+  const sent = [];
+  const answers = [];
+  const client = createClient({ base: BASE, token: TOKEN, userid: 1, fetch: (url, { body }) => {
+    sent.push(Number(new URLSearchParams(String(body)).get("courseid")));
+    return new Promise((done) => answers.push(() => done(json([]))));
+  } });
+  const ask = (id) => client.call("core_course_get_contents", { courseid: id });
+  const all = Array.from({ length: 8 }, (_, i) => ask(i + 1));
+  client.startPage();
+  all.push(ask(100));
+  await new Promise(setImmediate);
+  answers.shift()();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(sent, [1, 2, 3, 4, 5, 6, 100]);
+  while (sent.length < 9 || answers.length) { answers.splice(0).forEach((go) => go()); await new Promise((r) => setTimeout(r, 5)); }
+  await Promise.all(all);
+});
+
 test("at most six requests run at once, and all finish", async () => {
   let now = 0;
   let peak = 0;
