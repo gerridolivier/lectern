@@ -1,6 +1,6 @@
 # Lectern
 
-A study dashboard and MCP server for Moodle, in [three parts](#the-three-parts-of-lectern). Lectern reads your courses,
+A study dashboard and MCP server for Moodle. Lectern reads your courses,
 content, marks, assignments, deadlines, quizzes, forums and announcements
 through Moodle's official web-services API (the same one the Moodle mobile
 app uses), on any Moodle site that enables mobile web services.
@@ -23,7 +23,7 @@ This repository holds three separate things. You only need the one that fits you
 | | What it is | Who it's for | Status | Code |
 |---|---|---|---|---|
 | **[1. The website](#1-the-website)** | The student dashboard. It runs entirely in your browser: nothing to install, and no server that sees your sign-in. | Students | In development, not online yet | [`site/`](site/README.md) (JavaScript) |
-| **[2. The local dashboard](#2-the-local-dashboard-deprecated)** (deprecated) | The older dashboard. You install it and run it on your own computer. | Existing users | **Deprecated.** Still works, but the website replaces it | `src/lectern/web/` (Python) |
+| **[2. The local dashboard](#2-the-local-dashboard-deprecated)** (deprecated) | The older dashboard. You install it and run it on your own computer. | Kept for reference | **Deprecated.** Still works, but the website replaces it | `src/lectern/web/` (Python) |
 | **[3. The MCP server](#3-the-mcp-server)** | Lets an AI assistant such as Claude read and use your Moodle. It has no pages of its own. | People who use AI tools | Works | `src/lectern/` (Python) |
 
 The local dashboard and the MCP server share their Moodle code and your saved
