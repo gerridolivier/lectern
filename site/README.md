@@ -8,7 +8,13 @@ ever serves these files.
 
 1. **One door to Moodle.** Only `js/core/` may call `fetch`. Everything else
    goes through the client from `js/core/moodle.js`, which refuses any Moodle
-   function that isn't on its read-only allow-list.
+   function that isn't on one of its two lists.
+   **Changes happen only on a click.** `WRITE_FUNCTIONS` lists the calls that
+   change something. They go through `client.write()`, which only
+   `js/data/actions.js` may use, and which never repeats a request: no answer
+   is reported as "check in Moodle", not tried again. Opening a page must
+   never change anything. Adding a function to either list is a security
+   decision, and a test pins both.
 2. **The token never goes in a URL**, a log, an error message, the DOM or
    `console`. It is sent in POST bodies only, to the signed-in Moodle only,
    and redirects are refused.
@@ -89,6 +95,18 @@ js/data/grades.js
      note = why there is no mark, as far as Moodle actually says, or that the
             mark came from the quiz review; else ""
 
+js/data/actions.js
+  starCourse, markDone, vote, reply, startDiscussion, muteDiscussion,
+  readAllNotifications, readConversation, sendMessage, savePreference
+     change something in Moodle; throw if Moodle didn't confirm it
+
+js/data/messages.js
+  conversations(client) -> [...] or null when messaging is turned off
+  conversation(client, id) -> {name, messages: [{id, mine, author, textHtml, time}]}
+
+js/data/site.js
+  preferences(client), calendarAddress(client) (a secret), checkConnection(client)
+
 js/data/calendar.js
   upcoming(client, {now, days = 14}) -> [{name, kind, courseId, courseName, due, url}]
   events(client, {start, end}) -> [{id, name, start, duration, courseId, courseName, kind, descriptionHtml, url}]
@@ -103,7 +121,7 @@ js/data/news.js
 
 `export async function render(ctx) -> Node`, plus `export const title`.
 `ctx = {client, site: {id, name, label, base, fullname}, sites, params: [string],
-query: URLSearchParams, now, saved, signOut(id), go(hash)}`.
+query: URLSearchParams, now, saved, signOut(id), go(hash), refresh()}`.
 `saved` holds this Moodle's bookmarks and open sections.
 `params` is the hash path after the page name. Use `positiveInt()` on ids.
 Throw on failure; `main.js` shows the message.

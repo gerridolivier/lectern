@@ -32,6 +32,11 @@ export async function activity(client, courseId, { type, instance }) {
     type === "choice" ? client.call("mod_choice_get_choice_options", { choiceid: instance }) : null,
   ]);
   const record = (list[key] ?? []).find((r) => r.id === instance) ?? {};
+  const answered = (options?.options ?? []).some((o) => o.checked);
+  const closed = Number(record.timeclose) > 0 && record.timeclose * 1000 < Date.now();
+  // The lecturer decides who sees the results: 0 nobody, 1 after answering,
+  // 2 after it closes, 3 everybody.
+  const showVotes = record.showresults === 3 || (record.showresults === 1 && answered) || (record.showresults === 2 && closed);
   const [opens, closes] = (DATES[type] ?? []).map((field) => epoch(record[field]));
   return {
     html: fields.map((f) => record[f]).find(Boolean) || "",
@@ -41,10 +46,13 @@ export async function activity(client, courseId, { type, instance }) {
     options: (options?.options ?? []).map((o) => ({
       id: o.id,
       text: plain(o.text),
-      votes: Number.isInteger(o.countanswers) ? o.countanswers : null,
+      votes: showVotes && Number.isInteger(o.countanswers) ? o.countanswers : null,
       chosen: Boolean(o.checked),
       full: Boolean(o.disabled),
     })),
+    canVote: type === "choice" && !closed && (!answered || Boolean(record.allowupdate)),
+    severalAnswers: Boolean(record.allowmultiple),
+    namesShown: Boolean(record.publish),
   };
 }
 

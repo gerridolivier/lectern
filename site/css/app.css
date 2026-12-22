@@ -129,6 +129,14 @@ main { flex: 1; width: 100%; min-width: 0; }
 .cover { color: inherit; text-decoration: none; }
 .cover::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
 .course-card .touch-mark { position: relative; }
+.star { position: relative; z-index: 1; float: right; margin: -8px -10px 0 6px; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: 1.5rem; line-height: 1; }
+.action { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.actions > :empty, .action > :empty { display: none; }
+.poll { border: 0; margin: 0; padding: 0; min-width: 0; }
+.poll legend { padding: 0 0 8px; font-weight: 650; }
+.poll .check { margin: 0; }
+.mine { margin-left: 12%; background: var(--wash); }
+.setting input { flex: 1 1 10rem; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--control); border-radius: 12px; background: var(--surface); color: var(--ink); }
 .strip { display: flex; flex-wrap: wrap; gap: 8px; }
 .group-name { margin-top: 18px; color: var(--muted); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
@@ -161,7 +169,7 @@ mark { background: var(--blush); color: var(--blush-ink); border-radius: 4px; pa
 .loading { max-width: 880px; margin: 0 auto; padding: 40px 16px; text-align: center; color: var(--muted); }
 
 /* Buttons and forms */
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 select { min-height: 44px; padding: 8px 10px; border: 1px solid var(--control); border-radius: 12px; background: var(--surface); color: var(--ink); }
 button, .button, .primary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 9px 18px; border: 1px solid var(--control); border-radius: 12px; background: var(--surface); color: var(--ink); text-align: center; text-decoration: none; cursor: pointer; transition: background-color 0.15s ease; }
 button:hover, .button:hover { background: var(--wash); }
@@ -171,6 +179,7 @@ button:disabled, button:disabled:hover { background: var(--wash); border-color: 
 .link-button { border: 0; background: transparent; color: var(--link); padding: 8px 4px; text-decoration: underline; text-underline-offset: 0.2em; }
 .field { display: block; margin: 0 0 14px; }
 .field-label { display: block; font-weight: 650; margin-bottom: 6px; }
+.field textarea { display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--control); border-radius: 12px; background: var(--surface); color: var(--ink); resize: vertical; }
 .field input, .field select { display: block; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--control); border-radius: 12px; background: var(--surface); color: var(--ink); }
 .check { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; margin: 0 0 14px; }
 .check input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--sage); }

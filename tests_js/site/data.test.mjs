@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { muteDiscussion, reply, savePreference, sendMessage, startDiscussion, vote } from "../../site/js/data/actions.js";
 import { activity, courseProgress } from "../../site/js/data/activity.js";
 import { events, upcoming } from "../../site/js/data/calendar.js";
 import { courseContents, listCourses } from "../../site/js/data/courses.js";
 import { grades } from "../../site/js/data/grades.js";
 import { discussion, forum } from "../../site/js/data/forums.js";
 import { search } from "../../site/js/data/search.js";
+import { conversation, conversations } from "../../site/js/data/messages.js";
 import { announcements, notifications } from "../../site/js/data/news.js";
 import { assignment as oneAssignment, assignmentDetails, todo } from "../../site/js/data/work.js";
 import { MoodleError } from "../../site/js/core/errors.js";
@@ -28,6 +30,10 @@ function fake(answers) {
     base: BASE,
     userid: 7,
     calls,
+    clear() {},
+    write(name, params) {
+      return this.call(name, params);
+    },
     async call(name, params = {}) {
       calls.push([name, params]);
       let answer = all[name];
@@ -237,7 +243,7 @@ test("course status comes from completion, assignments and quizzes, and may be p
 
 test("activities are found by their own id, not their place in the course", async () => {
   const client = fake({
-    mod_choice_get_choices_by_courses: { choices: [{ id: 9, intro: "wrong" }, { id: 4, intro: "<p>Pick</p>", timeclose: 99 }] },
+    mod_choice_get_choices_by_courses: { choices: [{ id: 9, intro: "wrong" }, { id: 4, intro: "<p>Pick</p>", timeclose: 99, showresults: 2 }] },
     mod_choice_get_choice_options: { options: [{ id: 1, text: "A &amp; B", countanswers: 2, checked: true }] },
   });
   const found = await activity(client, 1, { type: "choice", instance: 4 });
@@ -277,4 +283,63 @@ test("other deadlines ask for two weeks and keep only web links", async () => {
   assert.deepEqual([event.kind, event.due, event.url, event.courseId], ["quiz", NOW + 5, "", 1]);
   const [, params] = client.calls.at(-1);
   assert.equal(params.timesortto - params.timesortfrom, 14 * DAY);
+});
+
+test("poll results are shown only when the lecturer allows it", async () => {
+  const look = async (choice, checked) => {
+    const found = await activity(fake({
+      mod_choice_get_choices_by_courses: { choices: [{ id: 4, ...choice }] },
+      mod_choice_get_choice_options: { options: [{ id: 1, text: "A", countanswers: 2, checked }] },
+    }), 1, { type: "choice", instance: 4 });
+    return [found.options[0].votes, found.canVote];
+  };
+  assert.deepEqual(await look({ showresults: 0 }, 1), [null, false]);
+  assert.deepEqual(await look({ showresults: 1 }, 0), [null, true]);
+  assert.deepEqual(await look({ showresults: 1, allowupdate: true }, 1), [2, true]);
+  assert.deepEqual(await look({ showresults: 2, timeclose: 9e8 * 4 }, 1), [null, false]);
+  assert.deepEqual(await look({ showresults: 3, timeclose: 5 }, 0), [2, false]);
+});
+
+test("a vote can only go to an open option of that poll", async () => {
+  const client = fake({ mod_choice_get_choice_options: { options: [{ id: 1 }, { id: 2, disabled: 1 }] }, mod_choice_submit_choice_response: { answers: [] } });
+  for (const optionIds of [[], [2], [3], [1, 3]]) await assert.rejects(vote(client, { instance: 4, optionIds }), { showable: true });
+  assert.ok(!client.calls.some(([name]) => name === "mod_choice_submit_choice_response"));
+  await vote(client, { instance: 4, optionIds: [1] });
+  assert.deepEqual(client.calls.at(-1), ["mod_choice_submit_choice_response", { choiceid: 4, responses: [1] }]);
+});
+
+test("posts and messages carry exactly what was typed, and empty ones aren't sent", async () => {
+  const client = fake({ mod_forum_add_discussion_post: { postid: 5 }, mod_forum_add_discussion: { discussionid: 6 }, core_message_send_messages_to_conversation: [{ id: 1 }] });
+  for (const text of ["", " \n "]) {
+    await assert.rejects(reply(client, { postId: 1, subject: "x", text }), { showable: true });
+    await assert.rejects(startDiscussion(client, { forumId: 1, subject: "x", text }), { showable: true });
+    await assert.rejects(sendMessage(client, { conversationId: 1, text }), { showable: true });
+  }
+  assert.equal(client.calls.length, 0);
+  await reply(client, { postId: 1, subject: "Help", text: "if a < b & c" });
+  assert.deepEqual(client.calls[0][1], { postid: 1, subject: "Re: Help", message: "<p>if a &lt; b &amp; c</p>", messageformat: 1 });
+  await reply(client, { postId: 1, subject: "Re: Help", text: "x" });
+  assert.equal(client.calls[1][1].subject, "Re: Help");
+  assert.equal(await startDiscussion(client, { forumId: 3, subject: " Hi ", text: "x" }), 6);
+  assert.deepEqual(client.calls[2][1], { forumid: 3, subject: "Hi", message: "<p>x</p>" });
+  await sendMessage(client, { conversationId: 2, text: "a <b>" });
+  assert.deepEqual(client.calls[3][1].messages, [{ text: "a <b>", textformat: 2 }]);
+});
+
+test("a change Moodle ignored is not reported as done", async () => {
+  const ignored = fake({ core_user_update_user_preferences: null, core_user_get_user_preferences: { preferences: [{ name: "a", value: "old" }] } });
+  await assert.rejects(savePreference(ignored, "a", "new"), { showable: true });
+  await savePreference(ignored, "a", "old");
+  assert.equal(await muteDiscussion(fake({ mod_forum_set_subscription_state: {} }), { forumId: 1, discussionId: 2, muted: true }), null);
+  assert.equal(await muteDiscussion(fake({ mod_forum_set_subscription_state: { userstate: { subscribed: false } } }), { forumId: 1, discussionId: 2, muted: true }), true);
+  await assert.rejects(sendMessage(fake({ core_message_send_messages_to_conversation: [] }), { conversationId: 1, text: "x" }), { showable: true });
+});
+
+test("messages: turned off is a state, and threads read oldest first", async () => {
+  assert.equal(await conversations(fake({ core_message_get_conversations: boom("disabled") })), null);
+  await assert.rejects(conversations(fake({ core_message_get_conversations: boom() })), { code: "nopermissions" });
+  const { name, messages } = await conversation(fake({ core_message_get_conversation_messages: { members: [{ id: 7, fullname: "Me" }, { id: 8, fullname: "Lee" }],
+    messages: [{ id: 2, useridfrom: 7, text: "b", timecreated: 5 }, { id: 1, useridfrom: 8, text: "a", timecreated: 5 }] } }), 1);
+  assert.equal(name, "Lee");
+  assert.deepEqual(messages.map((m) => [m.id, m.mine]), [[1, false], [2, true]]);
 });

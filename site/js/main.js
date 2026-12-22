@@ -4,6 +4,7 @@ import { explain, isSignedOutError } from "./core/errors.js";
 import { releasePageImages } from "./core/files.js";
 import { createClient } from "./core/moodle.js";
 import { activeSite, loadSites, onSiteChange, removeSite, savedFor, setActive } from "./core/storage.js";
+import * as settings from "./views/settings.js";
 import * as signin from "./views/signin.js";
 import * as today from "./views/today.js";
 import * as courses from "./views/courses.js";
@@ -19,18 +20,19 @@ import * as bookmarks from "./views/bookmarks.js";
 import * as discussion from "./views/discussion.js";
 import * as forum from "./views/forum.js";
 import * as forums from "./views/forums.js";
+import * as messages from "./views/messages.js";
 import * as search from "./views/search.js";
 
 const add = { title: "Add a Moodle", render: () => signin.render({ onSignedIn, cancel: "#/account" }) };
 const ROUTES = {
   today, courses, course, assignments, assignment, grades, calendar, news, notifications, account,
-  forums, forum, discussion, search, bookmarks, add,
+  forums, forum, discussion, search, bookmarks, messages, settings, add,
 };
 const NAV = [
   ["today", "Today"], ["courses", "Courses"], ["assignments", "Assignments"], ["calendar", "Calendar"],
   ["grades", "Grades"], ["news", "News"],
 ];
-const MORE = [["search", "Search"], ["bookmarks", "Bookmarks"], ["notifications", "Notifications"]];
+const MORE = [["search", "Search"], ["bookmarks", "Bookmarks"], ["notifications", "Notifications"], ["messages", "Messages"], ["settings", "Settings"]];
 // The list a detail page belongs to. Its number means nothing on another Moodle.
 const PARENT = { course: "courses", assignment: "assignments", forums: "courses", forum: "courses", discussion: "news", add: "account" };
 
@@ -158,7 +160,7 @@ async function show() {
   try {
     content = await view.render({
       client: session.client, site: publicSite(session.site), sites: loadSites().map(publicSite), params, query,
-      now: Math.floor(Date.now() / 1000), saved: session.saved, signOut, go: (hash) => { location.hash = route(hash); },
+      now: Math.floor(Date.now() / 1000), saved: session.saved, signOut, refresh: () => mine === navigation && show(), go: (hash) => { location.hash = route(hash); },
     });
   } catch (error) {
     if (mine !== navigation) return;

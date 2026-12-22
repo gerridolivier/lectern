@@ -11,6 +11,7 @@ const toForum = (client, f) => ({
   isNews: f.type === "news",
   introHtml: f.intro || "",
   count: Number(f.numdiscussions) || 0,
+  canStart: f.cancreatediscussions === true,
   url: `${client.base}/mod/forum/view.php?id=${f.cmid}`,
 });
 

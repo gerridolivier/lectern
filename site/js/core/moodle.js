@@ -1,8 +1,8 @@
 // The only door to Moodle. Every request with a token goes through here.
 import { MoodleError } from "./errors.js";
 
-// Lectern's website is read-only for now. A function that isn't listed here
-// cannot be called, whatever the rest of the code asks for.
+// A function that isn't on one of these two lists cannot be called, whatever
+// the rest of the code asks for. These only read.
 export const READ_FUNCTIONS = new Set([
   "core_webservice_get_site_info",
   "core_enrol_get_users_courses",
@@ -11,6 +11,10 @@ export const READ_FUNCTIONS = new Set([
   "core_completion_get_activities_completion_status",
   "core_calendar_get_action_events_by_timesort",
   "core_calendar_get_calendar_events",
+  "core_calendar_get_calendar_export_token",
+  "core_message_get_conversation_messages",
+  "core_message_get_conversations",
+  "core_user_get_user_preferences",
   "gradereport_user_get_grade_items",
   "message_popup_get_popup_notifications",
   "mod_assign_get_assignments",
@@ -30,6 +34,21 @@ export const READ_FUNCTIONS = new Set([
   "mod_scorm_get_scorms_by_courses",
   "mod_wiki_get_wikis_by_courses",
   "mod_workshop_get_workshops_by_courses",
+]);
+
+// These change something in the student's Moodle account. They are reached
+// only through write(), which data/actions.js calls when the student clicks.
+export const WRITE_FUNCTIONS = new Set([
+  "core_completion_update_activity_completion_status_manually",
+  "core_course_set_favourite_courses",
+  "core_message_mark_all_conversation_messages_as_read",
+  "core_message_mark_all_notifications_as_read",
+  "core_message_send_messages_to_conversation",
+  "core_user_update_user_preferences",
+  "mod_choice_submit_choice_response",
+  "mod_forum_add_discussion",
+  "mod_forum_add_discussion_post",
+  "mod_forum_set_subscription_state",
 ]);
 
 const MAX_PARALLEL = 6;
@@ -131,17 +150,20 @@ export function createClient({ base, token, userid = null, fetch: send = (...arg
     return result;
   }
 
+  function refuse(list, name, params) {
+    if (closed) return new MoodleError("invalidtoken");
+    if (!list.has(name) || ["wstoken", "wsfunction", "moodlewsrestformat"].some((key) => key in params)) return new MoodleError("blocked");
+    return null;
+  }
+
   return {
     base,
     userid,
 
     // Identical calls within five minutes share one answer, in memory only.
     call(name, params = {}) {
-      if (closed) return Promise.reject(new MoodleError("invalidtoken"));
-      if (!READ_FUNCTIONS.has(name)) return Promise.reject(new MoodleError("blocked"));
-      for (const reserved of ["wstoken", "wsfunction", "moodlewsrestformat"]) {
-        if (reserved in params) return Promise.reject(new MoodleError("blocked"));
-      }
+      const refusal = refuse(READ_FUNCTIONS, name, params);
+      if (refusal) return Promise.reject(refusal);
       const key = JSON.stringify([name, params]);
       const hit = cache.get(key);
       if (hit && Date.now() - hit.at < CACHE_MS) return hit.promise;
@@ -149,6 +171,20 @@ export function createClient({ base, token, userid = null, fetch: send = (...arg
       cache.set(key, { at: Date.now(), promise });
       promise.catch(() => cache.get(key)?.promise === promise && cache.delete(key));
       return promise;
+    },
+
+    // Changes something in Moodle. Never shared, never repeated.
+    async write(name, params = {}) {
+      const refusal = refuse(WRITE_FUNCTIONS, name, params);
+      if (refusal) throw refusal;
+      try {
+        return await slot(() => request(name, params));
+      } catch (error) {
+        // No answer doesn't mean it didn't happen.
+        throw ["network", "timeout", "badresponse"].includes(error.code) ? new MoodleError("unsure") : error;
+      } finally {
+        cache.clear(); // pages must show what Moodle says now
+      }
     },
 
     // Fetches a course file. Returns a Blob; see files.js for safe use.

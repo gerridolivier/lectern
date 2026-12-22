@@ -6,12 +6,12 @@ import { isSameSite, normaliseAddress } from "../../site/js/core/address.js";
 import { route, setMoodleName } from "../../site/js/core/dom.js";
 import { explain, MoodleError } from "../../site/js/core/errors.js";
 import { md5 } from "../../site/js/core/md5.js";
-import { createClient, fileAddress, flatten, READ_FUNCTIONS } from "../../site/js/core/moodle.js";
+import { createClient, fileAddress, flatten, READ_FUNCTIONS, WRITE_FUNCTIONS } from "../../site/js/core/moodle.js";
 import { safeFileName } from "../../site/js/core/files.js";
 import { isTangled } from "../../site/js/core/sanitize.js";
 import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
 import { activeSite, loadSites, removeSite, savedFor, saveSite } from "../../site/js/core/storage.js";
-import { epoch, plain, positiveInt } from "../../site/js/core/text.js";
+import { epoch, plain, positiveInt, textToHtml } from "../../site/js/core/text.js";
 import { headers } from "./serve.mjs";
 
 const BASE = "https://moodle.example.edu";
@@ -71,8 +71,9 @@ test("the token travels only in the body, with redirects refused", async () => {
 test("the read-only list is exactly this", () => {
   assert.deepEqual([...READ_FUNCTIONS].sort(), [
     "core_calendar_get_action_events_by_timesort", "core_calendar_get_calendar_events",
-    "core_completion_get_activities_completion_status", "core_course_get_categories", "core_course_get_contents",
-    "core_enrol_get_users_courses", "core_webservice_get_site_info", "gradereport_user_get_grade_items",
+    "core_calendar_get_calendar_export_token", "core_completion_get_activities_completion_status", "core_course_get_categories", "core_course_get_contents",
+    "core_enrol_get_users_courses", "core_message_get_conversation_messages", "core_message_get_conversations",
+    "core_user_get_user_preferences", "core_webservice_get_site_info", "gradereport_user_get_grade_items",
     "message_popup_get_popup_notifications", "mod_assign_get_assignments", "mod_assign_get_submission_status",
     "mod_choice_get_choice_options", "mod_choice_get_choices_by_courses", "mod_data_get_databases_by_courses",
     "mod_forum_get_discussion_posts", "mod_forum_get_forum_discussions", "mod_forum_get_forums_by_courses",
@@ -80,6 +81,38 @@ test("the read-only list is exactly this", () => {
     "mod_quiz_get_attempt_review", "mod_quiz_get_quizzes_by_courses", "mod_quiz_get_user_attempts",
     "mod_scorm_get_scorms_by_courses", "mod_wiki_get_wikis_by_courses", "mod_workshop_get_workshops_by_courses",
   ]);
+});
+
+// Each of these changes the student's Moodle account when they click.
+test("the list of functions that change something is exactly this", () => {
+  assert.deepEqual([...WRITE_FUNCTIONS].sort(), [
+    "core_completion_update_activity_completion_status_manually", "core_course_set_favourite_courses",
+    "core_message_mark_all_conversation_messages_as_read", "core_message_mark_all_notifications_as_read",
+    "core_message_send_messages_to_conversation", "core_user_update_user_preferences", "mod_choice_submit_choice_response",
+    "mod_forum_add_discussion", "mod_forum_add_discussion_post", "mod_forum_set_subscription_state",
+  ]);
+  assert.ok(![...WRITE_FUNCTIONS].some((name) => READ_FUNCTIONS.has(name)));
+});
+
+test("changes are sent once, never shared, and empty the cache", async () => {
+  const sent = [];
+  let answer = async () => json([]);
+  const client = createClient({ base: BASE, token: TOKEN, fetch: async (url, init) => (sent.push(init.body.get("wsfunction")), answer()) });
+  await client.call("core_course_get_contents", { courseid: 1 });
+  await assert.rejects(client.call("mod_forum_add_discussion_post", { postid: 1 }), { code: "blocked" });
+  await assert.rejects(client.write("core_course_get_contents", {}), { code: "blocked" });
+  await assert.rejects(client.write("core_user_update_users", {}), { code: "blocked" });
+  await assert.rejects(client.write("mod_forum_add_discussion_post", { wstoken: "x" }), { code: "blocked" });
+  await Promise.all([1, 2].map(() => client.write("mod_forum_add_discussion_post", { postid: 1 })));
+  await client.call("core_course_get_contents", { courseid: 1 });
+  assert.deepEqual(sent, ["core_course_get_contents", "mod_forum_add_discussion_post", "mod_forum_add_discussion_post", "core_course_get_contents"]);
+  sent.length = 0;
+  answer = async () => { throw new TypeError("offline"); };
+  await assert.rejects(client.write("mod_forum_add_discussion_post", { postid: 1 }), { code: "unsure" });
+  assert.equal(sent.length, 1, "an unanswered change is not tried again");
+  client.close();
+  await assert.rejects(client.write("mod_forum_add_discussion_post", { postid: 1 }), { code: "invalidtoken" });
+  assert.equal(sent.length, 1);
 });
 
 function fakeStorage() {
@@ -159,6 +192,7 @@ test("links inside Lectern name their Moodle; other links are left alone", () =>
   assert.equal(route("#/course/1"), "#/course/1");
   setMoodleName("example.edu/moodle");
   assert.equal(route("#/course/1?item=2"), "#/course/1?item=2&m=example.edu%2Fmoodle");
+  assert.equal(route("#/today?m=other.example"), "#/today?m=other.example");
   assert.equal(route("https://example.org/#/x"), "https://example.org/#/x");
   setMoodleName("");
 });
@@ -283,6 +317,7 @@ test("site lookup: known, unknown and mismatched", async () => {
 });
 
 test("text helpers", () => {
+  assert.equal(textToHtml("a <b>&\r\nb\n\n\n c "), "<p>a &lt;b&gt;&amp;<br>b</p><p>c</p>");
   assert.equal(plain("Week 11 &amp; <b>Review</b>&#39;s"), "Week 11 & Review 's");
   assert.equal(plain("evil\u202Efdp.html &#x202e;x"), "evilfdp.html x");
   assert.equal(positiveInt("12"), 12);
@@ -302,6 +337,7 @@ test("source rules: no HTML sinks, eval, third parties, or stray network and sto
     const allowed = file.includes("/js/data/") ? ["errors.js", "text.js"]
       : file.includes("/js/views/") && !file.endsWith("/signin.js") ? ["dom.js", "errors.js", "files.js", "sanitize.js", "text.js"] : null;
     if (allowed) assert.deepEqual(imports.filter((m) => !allowed.includes(m)), [], file);
+    if (!file.endsWith("/js/core/moodle.js") && !file.endsWith("/js/data/actions.js")) assert.ok(!/\.write\b/.test(code), file);
     if (!file.includes("/js/core/")) {
       assert.ok(!/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|DOMParser|createObjectURL|document\.cookie|indexedDB|\.token\b/.test(code), file);
     }

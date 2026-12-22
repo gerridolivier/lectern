@@ -55,6 +55,55 @@ export function later(work) {
   return box;
 }
 
+// A button that runs `work`, says when it's busy, and shows what went wrong.
+// It can't be pressed twice at once.
+export function actionButton(label, busy, work, { done = "", primary = false, name = "" } = {}) {
+  const status = h("span", { class: "form-status", role: "alert" });
+  const text = h("span", {}, label);
+  const button = h("button", { type: "button", class: primary ? "primary" : null, "aria-label": name ? `${label}: ${name}` : null, onclick: async () => {
+    button.disabled = true;
+    text.textContent = busy;
+    status.textContent = "";
+    let next = label;
+    try {
+      next = (await work()) || done || label;
+    } catch (error) {
+      status.textContent = explain(error);
+    }
+    text.textContent = next;
+    button.disabled = false;
+  } }, text);
+  return h("span", { class: "action" }, button, status);
+}
+
+// A box to write in. What was typed stays there if sending fails.
+export function textForm({ label, button, busy, run, subject = false, note = "" }) {
+  const title = subject ? h("input", { type: "text", maxlength: 255, required: true }) : null;
+  const box = h("textarea", { rows: 5, required: true });
+  const status = h("p", { class: "form-status", role: "alert" });
+  const send = h("button", { type: "submit", class: "primary" }, button);
+  const form = h("form", { class: "card", onsubmit: async (event) => {
+    event.preventDefault();
+    if (send.disabled) return;
+    send.disabled = true;
+    send.textContent = busy;
+    status.textContent = "";
+    try {
+      await run({ subject: title?.value, text: box.value });
+      box.value = "";
+      if (title) title.value = "";
+    } catch (error) {
+      status.textContent = explain(error);
+    }
+    send.disabled = false;
+    send.textContent = button;
+  } },
+  title ? h("label", { class: "field" }, h("span", { class: "field-label" }, "Subject"), title) : null,
+  h("label", { class: "field" }, h("span", { class: "field-label" }, label), box),
+  note ? h("p", { class: "muted" }, note) : null, status, send);
+  return form;
+}
+
 // facts(fact("Due", node), ...) drops the ones with nothing to say.
 export const fact = (label, value) => (value ? h("div", {}, h("dt", {}, label), h("dd", {}, value)) : null);
 export const facts = (...rows) => (rows.some(Boolean) ? h("dl", { class: "facts" }, rows) : null);
