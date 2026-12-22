@@ -20,7 +20,7 @@ def test_every_tool_is_in_exactly_one_toolset():
         f"registered but in no toolset (add to toolsets.TOOLSETS): {sorted(ALL_TOOLS - set(seen))}"
     )
     assert not set(seen) - ALL_TOOLS, f"listed but not registered: {sorted(set(seen) - ALL_TOOLS)}"
-    assert len(ALL_TOOLS) == 103
+    assert len(ALL_TOOLS) == 104
 
 
 @pytest.mark.parametrize("spec,expected", [

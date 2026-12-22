@@ -173,7 +173,7 @@ There are two ways to add a site:
 
 ## Choose which MCP tools to load (toolsets)
 
-The full surface is 103 tools across three servers. Loading them all costs
+The full surface is 104 tools across three servers. Loading them all costs
 context on every message, so pick only the groups you use. `core` is always
 included.
 
@@ -196,7 +196,7 @@ claude mcp add lectern-all -e LECTERN_TOOLSETS=all -- "$PWD/.venv/bin/python" -m
 | `account` | 12 | Profile, preferences, enrolment, groups, badges |
 
 `all` loads every toolset. With no `--toolsets` and no `LECTERN_TOOLSETS`, the
-server loads its original 62 tools. You can register several entries with
+server loads the 63 tools in `server.py`. You can register several entries with
 different toolsets and turn each one on or off in your client. A misspelt
 toolset name stops the server with the list of valid names. The groups live in
 `src/lectern/toolsets.py`.
@@ -267,7 +267,7 @@ Storage shape: `lectern-web:bookmarks:v1:<instance>` contains a JSON array of `{
 
 ## MCP tools
 
-These are the most used tools. For all 103, see `src/lectern/toolsets.py`.
+These are the most used tools. For all 104, see `src/lectern/toolsets.py`.
 
 Timestamps come back as `{epoch, iso, relative}` (e.g. `relative: "in 7 hours"`), and `iso` includes the UTC offset, so deadlines don't need date arithmetic. HTML fields (announcements, forum posts, descriptions) are flattened to plain text. Anything taking a `course_id` also accepts part of a course code or name (e.g. `"CS101"`); an ambiguous match lists the candidates.
 
@@ -303,9 +303,14 @@ Timestamps come back as `{epoch, iso, relative}` (e.g. `relative: "in 7 hours"`)
   Chain it off `get_forum_discussions`, which returns both ids. Verified
   working end-to-end. Force-subscribed forums (usually Announcements) raise
   `cannotsubscribe`; use `update_user_preferences` to quiet forums globally.
-- `submit_assignment_text(...)` / `submit_assignment_file(...)` — **not working
-  yet:** they call Moodle functions that don't exist, so Moodle refuses them.
-  Hand in through Moodle itself for now.
+- `submit_assignment_text(...)` / `submit_assignment_file(...)` — save an answer
+  or a file as a **draft**. They hand it in only with `finalize=True`, which
+  usually can't be undone. If the assignment has no drafts, so that saving hands
+  it in, they refuse without `finalize=True`. The reply gives the status Moodle
+  shows afterwards. Typed answers and files you don't replace stay as they are.
+- `hand_in_assignment(assignment_id)` — hands in the draft already in Moodle,
+  unchanged. If the assignment has a statement to agree to, handing in returns
+  its text first and goes ahead only with `accept_statement=True`.
 
 Moodle's *messaging* mute (`core_message_mute_conversations`) is not wrapped
 because some sites disable messaging — when that's the case, every call

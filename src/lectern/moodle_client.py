@@ -141,14 +141,14 @@ class MoodleClient:
             self._userid = info["userid"]
         return self._userid
 
-    def upload_file(self, filename: str, content: bytes) -> int:
+    def upload_file(self, filename: str, content: bytes, itemid: int = 0) -> int:
         """Upload bytes to the user's draft area via webservice/upload.php and
-        return the draft itemid (what core_assign_save_submission's
-        files_filemanager takes). Errors never echo the request URL."""
+        return the draft itemid (what mod_assign_save_submission's
+        files_filemanager takes). Pass that itemid back to add another file. Errors never echo the request URL."""
         try:
             resp = self._http.post(
                 f"{self.base_url}/webservice/upload.php",
-                data={"token": self.token, "filearea": "draft", "itemid": 0},
+                data={"token": self.token, "filearea": "draft", "itemid": itemid},
                 files={"file_1": (filename, content)},
                 timeout=120,
             )

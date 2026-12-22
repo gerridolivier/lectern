@@ -3309,7 +3309,7 @@ const compatCss = `<style>
       const detail = mode === "text" ? "your written answer" : `the file ${file.name} (${humanSize(file.size)})`;
       box.replaceChildren(
         h("h2", null, "Are you sure?"),
-        h("p", null, `Are you sure you want to submit ${a.name}? This will overwrite any previous submission. You are sending ${detail}.`),
+        h("p", null, `Are you sure you want to submit ${a.name}? This replaces your earlier answer, or an earlier file with the same name. You are sending ${detail}.`),
         h("label", { class: "small" }, h("input", { type: "checkbox", checked: finalize, onchange: (e) => { finalize = e.target.checked; } }),
           " Turn in for grading (untick to save as a draft only)"),
         result,
@@ -3320,9 +3320,14 @@ const compatCss = `<style>
       const btn = ev.currentTarget; btn.disabled = true; result.textContent = "Submitting…";
       try {
         const base = `/assignments/${encodeURIComponent(a.id)}/submit`;
-        const r = mode === "text"
-          ? await api(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: textarea.value, finalize }) })
-          : await api(`${base}?filename=${encodeURIComponent(file.name)}&finalize=${finalize}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+        const post = (accept) => mode === "text"
+          ? api(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: textarea.value, finalize, accept_statement: accept }) })
+          : api(`${base}?filename=${encodeURIComponent(file.name)}&finalize=${finalize}&accept_statement=${accept}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+        let r = await post(false);
+        if (r.status === "statement_required") {
+          if (!window.confirm(`${r.statement}\n\nDo you agree?`)) { result.textContent = "Nothing was sent."; btn.disabled = false; return; }
+          r = await post(true);
+        }
         result.replaceChildren(h("strong", null, "Status: " + r.status), r.submission_id ? ` (submission ${r.submission_id})` : "",
           ...(r.warnings || []).map((w) => h("div", { class: "warn-text" }, typeof w === "string" ? w : w.message || JSON.stringify(w))));
         btn.replaceWith(h("button", { type: "button", onclick: close }, "Close"));
