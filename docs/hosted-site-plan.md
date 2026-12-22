@@ -1,7 +1,8 @@
 # Plan: a hosted, browser-only Lectern
 
-Status: **proposal, not started.** Nothing in this plan is built yet, and
-the rewrite does not begin until the plan is agreed. Written 2026-12-21.
+Status: **built, not launched.** Written 2026-12-21 as a proposal. The
+"Status" section below says what exists and what changed; the rest is the
+original plan.
 
 ## Goal
 
@@ -30,7 +31,9 @@ Phases 0 and 1 are built, and the small actions from phase 3 (stars, marking
 things done, polls, forum posts, messages, settings), in
 [`site/`](../site/README.md). [Hosting instructions](deploy-site.md) cover
 Cloudflare and a VPS. Phase 2 (quizzes and handing in assignments) is built
-too, but has only been tested against a pretend Moodle.
+too. Taking a quiz has also been tried on Moodle's public demo site; handing in
+assignments has only been tested against a pretend Moodle. Phase 5 (public
+launch) is what's left.
 
 What Phase 0 found (2026-12-22, two public Moodle demo sites and Moodle's
 own 4.5 source):
@@ -167,7 +170,8 @@ only expected cost.
 ## The MCP server
 
 It stays a separate local Python install (`pip install lectern-study`) for
-people who want an AI client to use Moodle. It does not share code with
+people who want an AI client to use Moodle. (The package isn't on PyPI yet;
+install it from the repository for now.) It does not share code with
 the website. Each Moodle quirk is recorded once in `AGENTS.md`, and each
 side has its own tests for it. Two codebases that implement the same
 traps is the accepted cost of keeping the website free of Python and of
@@ -273,7 +277,3 @@ add-on.
 
 - Which add-ons, if any, ship with the public site.
 - A domain name.
-- Whether the "Keep me signed in" toggle defaults to on (recommended, to
-  match the Moodle app) or off (safer on shared computers).
-- When the repository goes public. That can happen before the website
-  exists; the repository is already scrubbed.

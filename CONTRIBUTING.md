@@ -44,6 +44,12 @@ server won't be merged.
 
 `pytest` also runs the Node tests in `tests_js/` (bookmarks, routing,
 course sections and tiles) when `node` is installed.
+The website in `site/` has its own tests, which `pytest` doesn't run:
+
+```sh
+node --test tests_js/site/*.test.mjs
+```
+
 `tests_js/browser-iframe-check.mjs` is a manual check against a real
 Moodle. It isn't part of the suite; read its header before running it.
 
