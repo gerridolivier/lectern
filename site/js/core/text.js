@@ -27,6 +27,16 @@ export const textToHtml = (text) => String(text)
   .replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
   .split(/\n{2,}/).filter((part) => part.trim()).map((part) => `<p>${part.trim().replaceAll("\n", "<br>")}</p>`).join("");
 
+// The way back, for text that is only paragraphs and line breaks. Anything
+// else gives null, because editing it as plain text would lose something.
+export function htmlToText(html) {
+  const plainTag = /<(?:\/?p|\/p|br)(?:\s+(?:dir="ltr"|style="text-align:\s*left;?"))*\s*\/?>/gi;
+  const source = String(html ?? "");
+  if (/[<>]/.test(source.replace(plainTag, ""))) return null;
+  return source.replace(/\s+/g, " ").replace(/<br[^>]*>\s*/gi, "\n").replace(/<\/p>/gi, "\n\n").replace(plainTag, "")
+    .split("\n").map(plain).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export function positiveInt(value) {
   const text = String(value ?? "");
   if (!/^[1-9][0-9]{0,14}$/.test(text)) return null;

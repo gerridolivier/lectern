@@ -110,6 +110,7 @@ export async function render({ client, params, query, saved }) {
           doneBox,
           panel?.button,
           module.type === "assign" ? h("a", { class: "button", href: `#/assignment/${module.cmid}` }, "Open assignment") : null,
+          module.type === "quiz" && module.available ? h("a", { class: "button", href: `#/quiz/${module.cmid}` }, "Open quiz") : null,
           forumIds.has(module.cmid) ? h("a", { class: "button", href: `#/forum/${forumIds.get(module.cmid)}` }, "Open forum") : null,
           module.link ? h("a", { class: "button", href: module.link }, "Open the link") : null,
           moodleLink(module.url, module.name)),
@@ -118,6 +119,7 @@ export async function render({ client, params, query, saved }) {
     if (off) return item;
     return markable(saved, item, module.type === "assign"
       ? { type: "assignment", id: module.cmid, label: module.name, href: `#/assignment/${module.cmid}` }
+      : module.type === "quiz" ? { type: "quiz", id: module.cmid, label: module.name, href: `#/quiz/${module.cmid}` }
       : { type: "item", id: module.cmid, label: module.name, href: `#/course/${id}?item=${module.cmid}` });
   }
 

@@ -29,7 +29,8 @@ dashboard. It should feel as simple as the Moodle app.
 Phases 0 and 1 are built, and the small actions from phase 3 (stars, marking
 things done, polls, forum posts, messages, settings), in
 [`site/`](../site/README.md). [Hosting instructions](deploy-site.md) cover
-Cloudflare and a VPS. Phase 2 (quizzes and assignments) is next.
+Cloudflare and a VPS. Phase 2 (quizzes and handing in assignments) is built
+too, but has only been tested against a pretend Moodle.
 
 What Phase 0 found (2026-12-22, two public Moodle demo sites and Moodle's
 own 4.5 source):
@@ -49,7 +50,10 @@ What changed from the plan below:
 - **Moodle's HTML (reading pages)** is rebuilt from an allow-list of plain
   elements instead of shown in a sandboxed frame. Nothing is ever turned back
   into an HTML string, and Trusted Types blocks any code that tries. Quiz
-  questions need Moodle's own markup and will still use sandboxed frames.
+  questions are drawn the same way, in Lectern's own style, with ordinary
+  form fields added. Kinds that need Moodle's scripts (dragging, drawing,
+  file answers) and quizzes that must be answered in order send the student
+  to Moodle. Formulas in MathML are drawn; raw TeX is shown as text.
 - **Moodle's data** is kept in memory only, never in browser storage.
 - **Two fixed lists of Moodle functions:** one that reads and one that
   changes something. The client refuses everything else. Changes are sent

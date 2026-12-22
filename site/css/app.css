@@ -132,6 +132,30 @@ main { flex: 1; width: 100%; min-width: 0; }
 .star { position: relative; z-index: 1; float: right; margin: -8px -10px 0 6px; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: 1.5rem; line-height: 1; }
 .action { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .actions > :empty, .action > :empty { display: none; }
+.typed { white-space: pre-wrap; overflow-wrap: anywhere; }
+.handin, .confirm { display: grid; gap: 12px; justify-items: start; }
+.handin > .field, .handin > .rows { width: 100%; }
+.handin p, .confirm p { margin: 0; }
+.questions { list-style: none; padding: 0; }
+.question-body { overflow-x: auto; }
+.question-body fieldset { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
+.question-body legend { padding: 0 0 6px; color: var(--muted); font-size: 0.9rem; }
+.question-body div:has(> input + .choice) { display: flex; align-items: flex-start; gap: 12px; padding: 9px 0; }
+.question-body .choice { flex: 1; min-width: 0; display: flex; gap: 6px; cursor: pointer; }
+.question-body .choice p { margin: 0; }
+.question-body input[type="radio"], .question-body input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 1px 4px 0 0; accent-color: var(--sage); vertical-align: middle; }
+.question-body input[type="text"], .question-body select, .question-body textarea { max-width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--control); border-radius: 12px; background: var(--surface); color: var(--ink); }
+.question-body textarea { display: block; width: 100%; resize: vertical; }
+.question-body label { margin-right: 8px; }
+.moodle-html math { font-size: 1.15em; }
+.question-body table { border-collapse: collapse; }
+.question-body td { padding: 4px 12px 4px 0; }
+.question-body [hidden] { display: none; }
+.quiz-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.quiz-bar .form-status { flex-basis: 100%; margin: 0; }
+.quiz-bar .form-status:empty, .quiet-line:empty { display: none; }
+.clock { font-variant-numeric: tabular-nums; }
+.page-divider { color: var(--muted); font-size: 0.9rem; }
 .poll { border: 0; margin: 0; padding: 0; min-width: 0; }
 .poll legend { padding: 0 0 8px; font-weight: 650; }
 .poll .check { margin: 0; }

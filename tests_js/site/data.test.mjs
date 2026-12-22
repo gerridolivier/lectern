@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { muteDiscussion, reply, savePreference, sendMessage, startDiscussion, vote } from "../../site/js/data/actions.js";
+import { fileProblem, handIn, saveSubmission, submissionForm } from "../../site/js/data/handin.js";
+import { sameAnswer, saveAnswers, startAttempt, submitAttempt } from "../../site/js/data/attempt.js";
+import { access, attemptsOf, loadAttempt, review } from "../../site/js/data/quizzes.js";
 import { activity, courseProgress } from "../../site/js/data/activity.js";
 import { events, upcoming } from "../../site/js/data/calendar.js";
 import { courseContents, listCourses } from "../../site/js/data/courses.js";
@@ -342,4 +345,144 @@ test("messages: turned off is a state, and threads read oldest first", async () 
     messages: [{ id: 2, useridfrom: 7, text: "b", timecreated: 5 }, { id: 1, useridfrom: 8, text: "a", timecreated: 5 }] } }), 1);
   assert.equal(name, "Lee");
   assert.deepEqual(messages.map((m) => [m.id, m.mine]), [[1, false], [2, true]]);
+});
+
+const config = (plugin, name, value) => ({ subtype: "assignsubmission", plugin, name, value });
+const ASSIGNMENT = { id: 5, submissiondrafts: 1, configs: [config("file", "enabled", "1"), config("onlinetext", "enabled", "1"), config("comments", "enabled", "1"),
+  config("file", "maxfilesubmissions", "2"), config("file", "maxsubmissionsizebytes", "100"), config("file", "filetypeslist", ".pdf,.txt")] };
+const STORED = { filename: "old.pdf", filepath: "/", fileurl: `${BASE}/webservice/pluginfile.php/1/old.pdf`, filesize: 3 };
+const submitted = ({ status = "draft", text = "<p>Hello</p>", files = [STORED], timemodified = 10, ...last } = {}) => ({ lastattempt: { canedit: true, cansubmit: true, locked: false, ...last,
+  submission: { status, timemodified, plugins: [{ type: "file", fileareas: [{ area: "submission_files", files }] }, { type: "onlinetext", editorfields: [{ name: "onlinetext", text, format: 1 }] }] } } });
+
+test("handing in: what Lectern refuses to touch", () => {
+  const form = (a, d) => submissionForm(null, { ...ASSIGNMENT, ...a }, submitted(d));
+  assert.equal(form().text, "Hello");
+  assert.equal(form().elsewhere, null);
+  assert.equal(form({}, { locked: true }).canEdit, false);
+  assert.equal(form({}, { canedit: false }).canEdit, false);
+  assert.match(form({ timelimit: 60 }).elsewhere, /time limit/);
+  assert.match(form({}, { text: "<p><b>x</b></p>" }).elsewhere, /formatting/);
+  assert.match(form({}, { files: [{ ...STORED, filepath: "/a/" }] }).elsewhere, /folders/);
+  assert.match(form({ configs: [...ASSIGNMENT.configs, config("onlineaudio", "enabled", "1")] }).elsewhere, /asks for something/);
+  assert.equal(submissionForm(null, { ...ASSIGNMENT, nosubmissions: 1 }, submitted()), null);
+  assert.equal(submissionForm(null, ASSIGNMENT, null), null);
+});
+
+test("handing in: files Moodle would silently drop are caught first", () => {
+  const form = submissionForm(null, ASSIGNMENT, submitted());
+  const f = (name, size = 5) => ({ name, size });
+  assert.equal(fileProblem(form, [f("a.PDF"), f("b.txt")]), null);
+  for (const files of [[f("a.pdf"), f("b.pdf"), f("c.pdf")], [f("a.pdf"), f("a.pdf")], [f("a.pdf", 0)], [f("a.pdf", 101)], [f("a.exe")]]) assert.ok(fileProblem(form, files), JSON.stringify(files));
+  assert.equal(fileProblem({ ...form, fileTypes: "document" }, [f("a.xyz")]), null);
+});
+
+test("handing in: everything is sent again, and the result is checked", async () => {
+  const states = (...list) => { let i = 0; return () => list[Math.min(i++, list.length - 1)]; };
+  const make = (after, extra = {}) => {
+    const before = submitted();
+    let saved = false;
+    const client = fake({ mod_assign_get_submission_status: () => (saved ? after : before), mod_assign_save_submission: () => { saved = true; return []; }, ...extra });
+    client.uploads = [];
+    client.file = async () => new Blob(["old"]);
+    client.upload = async (parts) => (client.uploads.push(parts.map((p) => p.name)), { id: 77, names: parts.map((p) => p.name) });
+    return client;
+  };
+  const form = submissionForm(null, ASSIGNMENT, submitted());
+  const add = [{ name: "new.pdf", size: 4 }];
+  const both = submitted({ files: [STORED, { ...STORED, filename: "new.pdf" }], timemodified: 20 });
+
+  const good = make(both);
+  await saveSubmission(good, form, { text: "Hi <x>", keep: form.files, add });
+  assert.deepEqual(good.uploads, [["old.pdf", "new.pdf"]]);
+  assert.deepEqual(good.calls.find(([n]) => n === "mod_assign_save_submission")[1],
+    { assignmentid: 5, plugindata: { onlinetext_editor: { text: "<p>Hi &lt;x&gt;</p>", format: 1, itemid: 0 }, files_filemanager: 77 } });
+
+  const textOnly = make(submitted({ timemodified: 20 }));
+  await saveSubmission(textOnly, form, { text: "Hi", keep: form.files });
+  assert.deepEqual(textOnly.uploads, [], "unchanged files are left alone");
+  assert.ok(!("files_filemanager" in textOnly.calls.find(([n]) => n === "mod_assign_save_submission")[1].plugindata));
+
+  await assert.rejects(saveSubmission(make(submitted({ timemodified: 20 })), form, { text: "Hi", keep: form.files, add }), /left out new\.pdf/);
+  await assert.rejects(saveSubmission(make(both, { mod_assign_save_submission: [{ message: "The due date has passed" }] }), form, { text: "Hi", keep: form.files }), /due date has passed/);
+
+  const nothing = async (promise, client) => {
+    await assert.rejects(promise, { showable: true });
+    assert.ok(!client.calls.some(([n]) => n === "mod_assign_save_submission"));
+  };
+  const moved = make(both, { mod_assign_get_submission_status: submitted({ timemodified: 11 }) });
+  await nothing(saveSubmission(moved, form, { text: "Hi", keep: form.files }), moved);
+  const during = make(both, { mod_assign_get_submission_status: states(submitted(), submitted({ timemodified: 11 })) });
+  await nothing(saveSubmission(during, form, { text: "Hi", keep: form.files, add }), during);
+  const partial = make(both);
+  partial.file = async () => new Blob(["o"]);
+  await nothing(saveSubmission(partial, form, { text: "Hi", keep: form.files, add }), partial);
+  for (const [f, work] of [[form, { text: "" }], [form, { text: "Hi", keep: [] }], [{ ...form, wordLimit: 1 }, { text: "one two", keep: form.files }], [{ ...form, drafts: false, statement: "Mine" }, { text: "Hi", keep: form.files }]]) {
+    const client = make(both);
+    await nothing(saveSubmission(client, f, work), client);
+  }
+});
+
+test("handing in for marking needs the statement and Moodle's confirmation", async () => {
+  const form = { ...submissionForm(null, ASSIGNMENT, submitted()), statement: "Mine" };
+  const client = (status) => fake({ mod_assign_submit_for_grading: [], mod_assign_get_submission_status: submitted({ status }) });
+  const no = client("submitted");
+  await assert.rejects(handIn(no, form), { showable: true });
+  assert.equal(no.calls.length, 0);
+  await handIn(client("submitted"), form, { agreed: true });
+  await assert.rejects(handIn(client("draft"), form, { agreed: true }), /didn't confirm/);
+});
+
+const QUIZ = { id: 6, inOrder: false, sumMarks: 5, outOf: 10 };
+const field = (name, value) => ({ name, value });
+
+test("quiz: attempts, marks and access", async () => {
+  const list = await attemptsOf(fake({ mod_quiz_get_user_attempts: { attempts: [{ id: 1, attempt: 1, state: "finished", sumgrades: 4, timefinish: 5 }, { id: 2, attempt: 2, state: "inprogress", sumgrades: null }, { id: 3, preview: 1 }] } }), QUIZ);
+  assert.deepEqual(list.map((a) => [a.id, a.grade]), [[1, 8], [2, null]]);
+  const rules = await access(fake({ mod_quiz_get_quiz_access_information: { canattempt: true, accessrules: ["x"], activerulenames: ["quizaccess_password"], preventaccessreasons: ["Closed"] },
+    mod_quiz_get_attempt_access_information: { isfinished: false, preventnewattemptreasons: ["No more attempts"], endtime: 0 } }), QUIZ);
+  assert.deepEqual(rules, { rules: ["x"], blocked: ["Closed"], noNew: ["No more attempts"], password: true, ends: null });
+});
+
+test("quiz: every page is loaded, and another quiz's attempt is refused", async () => {
+  const pages = (quiz) => fake({ mod_quiz_get_attempt_data: ({ page }) => ({ attempt: { quiz, uniqueid: 90, attempt: 1 }, nextpage: page ? -1 : 1, questions: [{ slot: page + 1, page, type: "essay", html: "<p>", questionnumber: String(page + 1) }] }) });
+  const { questions } = await loadAttempt(pages(6), QUIZ, 1);
+  assert.deepEqual(questions.map((q) => q.prefix), ["q90:1_", "q90:2_"]);
+  await assert.rejects(loadAttempt(pages(7), QUIZ, 1), { showable: true });
+  await assert.rejects(loadAttempt(pages(6), { ...QUIZ, inOrder: true }, 1), { showable: true });
+  await assert.rejects(review(fake({ mod_quiz_get_attempt_review: { attempt: { quiz: 7 } } }), QUIZ, 1), { showable: true });
+});
+
+test("quiz: starting", async () => {
+  const good = fake({ mod_quiz_start_attempt: { attempt: { id: 44 }, warnings: [] } });
+  assert.equal(await startAttempt(good, QUIZ), 44);
+  assert.deepEqual(good.calls, [["mod_quiz_start_attempt", { quizid: 6, preflightdata: [] }]], "never forces a new attempt");
+  await assert.rejects(startAttempt(fake({ mod_quiz_start_attempt: { attempt: [], warnings: [{ message: "Too soon" }] } }), QUIZ), /Too soon/);
+  await assert.rejects(startAttempt(fake({ mod_quiz_start_attempt: boom("the password was incorrect") }), QUIZ, "x"), /password/);
+});
+
+test("quiz: an answer Moodle dropped is reported, whatever it claims", async () => {
+  const sent = [{ slot: 1, number: "1", fields: [field("q9:1_:sequencecheck", "1"), field("q9:1_answer", "2")] }, { slot: 2, number: "2", fields: [field("q9:2_:sequencecheck", "1"), field("q9:2_answer", " 5 ")] }];
+  const run = (questions, extra) => {
+    const client = fake({ mod_quiz_save_attempt: { status: true }, mod_quiz_get_attempt_summary: { questions }, ...extra });
+    return saveAnswers(client, 1, sent, undefined, (q) => q.fields).then((r) => [r, client]);
+  };
+  const [ok, client] = await run([{ slot: 1, html: "x", fields: sent[0].fields, lastactiontime: 7 }, { slot: 2, html: "x", fields: [field("q9:2_:sequencecheck", "2"), field("q9:2_answer", "5")], lastactiontime: 9 }]);
+  assert.deepEqual(ok, { lost: [], serverTime: 9 });
+  assert.equal(client.calls[0][1].data.length, 4);
+  assert.deepEqual((await run([{ slot: 1, html: "x", fields: [] }, { slot: 2, html: "", fields: sent[1].fields }]))[0].lost, [1, 2]);
+  await assert.rejects(run([], { mod_quiz_save_attempt: { status: false } }), { showable: true });
+  assert.ok(!sameAnswer([field("a", "1")], [field("a", "1"), field("b", "2")]));
+  assert.ok(sameAnswer([field("a", "x\r\ny")], [field("a", "x\ny"), field("a:itemid", "5")]));
+});
+
+test("quiz: nothing is sent for a question that couldn't be read, and handing in is confirmed", async () => {
+  const client = fake({ mod_quiz_process_attempt: { state: "finished" } });
+  const broken = [{ slot: 1, number: "1", fields: [field("q9:1_answer", "2")] }];
+  await assert.rejects(submitAttempt(client, 1, broken), { showable: true });
+  await assert.rejects(saveAnswers(client, 1, broken, undefined, () => []), { showable: true });
+  assert.equal(client.calls.length, 0);
+  const whole = [{ slot: 1, number: "1", fields: [field("q9:1_:sequencecheck", "1")] }];
+  await submitAttempt(client, 1, whole, "pw");
+  assert.deepEqual(client.calls[0][1], { attemptid: 1, data: whole[0].fields, finishattempt: true, timeup: false, preflightdata: [{ name: "quizpassword", value: "pw" }] });
+  await assert.rejects(submitAttempt(fake({ mod_quiz_process_attempt: { state: "inprogress" } }), 1, whole), { showable: true });
 });

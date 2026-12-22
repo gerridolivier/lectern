@@ -16,7 +16,7 @@ function greeting(now, fullname) {
 const KINDS = { quiz: "Quiz", assignment: "Assignment", assign: "Assignment" };
 
 function workItem(saved, item) {
-  const page = item.kind === "assignment" ? `#/assignment/${item.cmid}` : null;
+  const page = item.kind === "assignment" ? `#/assignment/${item.cmid}` : item.kind === "quiz" && item.cmid ? `#/quiz/${item.cmid}` : null;
   return markable(saved, h("li", { class: "card item" },
     h("h3", {}, page ? h("a", { href: page }, item.name) : item.name),
     h("p", { class: "meta" },

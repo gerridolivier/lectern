@@ -11,7 +11,7 @@ import { safeFileName } from "../../site/js/core/files.js";
 import { isTangled } from "../../site/js/core/sanitize.js";
 import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
 import { activeSite, loadSites, removeSite, savedFor, saveSite } from "../../site/js/core/storage.js";
-import { epoch, plain, positiveInt, textToHtml } from "../../site/js/core/text.js";
+import { epoch, htmlToText, plain, positiveInt, textToHtml } from "../../site/js/core/text.js";
 import { headers } from "./serve.mjs";
 
 const BASE = "https://moodle.example.edu";
@@ -78,7 +78,7 @@ test("the read-only list is exactly this", () => {
     "mod_choice_get_choice_options", "mod_choice_get_choices_by_courses", "mod_data_get_databases_by_courses",
     "mod_forum_get_discussion_posts", "mod_forum_get_forum_discussions", "mod_forum_get_forums_by_courses",
     "mod_h5pactivity_get_h5pactivities_by_courses", "mod_lesson_get_lessons_by_courses", "mod_page_get_pages_by_courses",
-    "mod_quiz_get_attempt_review", "mod_quiz_get_quizzes_by_courses", "mod_quiz_get_user_attempts",
+    "mod_quiz_get_attempt_access_information", "mod_quiz_get_attempt_data", "mod_quiz_get_attempt_review", "mod_quiz_get_attempt_summary", "mod_quiz_get_quiz_access_information", "mod_quiz_get_quizzes_by_courses", "mod_quiz_get_user_attempts", "mod_quiz_get_user_best_grade",
     "mod_scorm_get_scorms_by_courses", "mod_wiki_get_wikis_by_courses", "mod_workshop_get_workshops_by_courses",
   ]);
 });
@@ -88,8 +88,10 @@ test("the list of functions that change something is exactly this", () => {
   assert.deepEqual([...WRITE_FUNCTIONS].sort(), [
     "core_completion_update_activity_completion_status_manually", "core_course_set_favourite_courses",
     "core_message_mark_all_conversation_messages_as_read", "core_message_mark_all_notifications_as_read",
-    "core_message_send_messages_to_conversation", "core_user_update_user_preferences", "mod_choice_submit_choice_response",
+    "core_message_send_messages_to_conversation", "core_user_update_user_preferences",
+    "mod_assign_save_submission", "mod_assign_submit_for_grading", "mod_choice_submit_choice_response",
     "mod_forum_add_discussion", "mod_forum_add_discussion_post", "mod_forum_set_subscription_state",
+    "mod_quiz_process_attempt", "mod_quiz_save_attempt", "mod_quiz_start_attempt",
   ]);
   assert.ok(![...WRITE_FUNCTIONS].some((name) => READ_FUNCTIONS.has(name)));
 });
@@ -113,6 +115,22 @@ test("changes are sent once, never shared, and empty the cache", async () => {
   client.close();
   await assert.rejects(client.write("mod_forum_add_discussion_post", { postid: 1 }), { code: "invalidtoken" });
   assert.equal(sent.length, 1);
+});
+
+test("uploads: token in the body, one folder, and Moodle's errors reported", async () => {
+  const sent = [];
+  const answers = [json([{ itemid: 55, filename: "a.pdf" }]), json([{ itemid: 55, filename: "b_.pdf" }])];
+  const client = createClient({ base: BASE, token: TOKEN, fetch: async (url, init) => (sent.push([url, init]), answers.shift()) });
+  assert.deepEqual(await client.upload([{ name: "a.pdf", blob: new Blob(["1"]) }, { name: "b?.pdf", blob: new Blob(["2"]) }]), { id: 55, names: ["a.pdf", "b_.pdf"] });
+  assert.deepEqual(sent.map(([url, init]) => [url, init.redirect, init.credentials, init.body.get("itemid"), init.body.get("file").name]), [
+    [`${BASE}/webservice/upload.php`, "error", "omit", "0", "a.pdf"], [`${BASE}/webservice/upload.php`, "error", "omit", "55", "b?.pdf"]]);
+  assert.ok(sent.every(([url, init]) => !url.includes(TOKEN) && init.body.get("token") === TOKEN));
+  for (const [answer, code] of [[{ error: "x", errorcode: "userquotalimit" }, "userquotalimit"], [[{ filename: "a", errortype: "fileoversized", error: "x" }], "fileoversized"], [[], "badresponse"]]) {
+    answers.push(json(answer));
+    await assert.rejects(client.upload([{ name: "a", blob: new Blob(["1"]) }]), { code });
+  }
+  client.close();
+  await assert.rejects(client.upload([{ name: "a", blob: new Blob(["1"]) }]), { code: "invalidtoken" });
 });
 
 function fakeStorage() {
@@ -317,6 +335,9 @@ test("site lookup: known, unknown and mismatched", async () => {
 });
 
 test("text helpers", () => {
+  for (const text of ["", "one", "a <b> & \"c\"\nline two\n\nnext", "1 < 2"]) assert.equal(htmlToText(textToHtml(text)), text);
+  assert.equal(htmlToText('<p dir="ltr" style="text-align: left;">Hi&nbsp;there<br></p>'), "Hi there");
+  for (const html of ["<p><strong>x</strong></p>", '<p><img src="x"></p>', '<p style="color:red">x</p>', "<ul><li>x</li></ul>", "<pre>x</pre>"]) assert.equal(htmlToText(html), null, html);
   assert.equal(textToHtml("a <b>&\r\nb\n\n\n c "), "<p>a &lt;b&gt;&amp;<br>b</p><p>c</p>");
   assert.equal(plain("Week 11 &amp; <b>Review</b>&#39;s"), "Week 11 & Review 's");
   assert.equal(plain("evil\u202Efdp.html &#x202e;x"), "evilfdp.html x");
@@ -335,9 +356,9 @@ test("source rules: no HTML sinks, eval, third parties, or stray network and sto
     assert.ok(!banned.test(code), file);
     const imports = [...code.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]).filter((m) => m.includes("core/")).map((m) => m.split("core/")[1]);
     const allowed = file.includes("/js/data/") ? ["errors.js", "text.js"]
-      : file.includes("/js/views/") && !file.endsWith("/signin.js") ? ["dom.js", "errors.js", "files.js", "sanitize.js", "text.js"] : null;
+      : file.includes("/js/views/") && !file.endsWith("/signin.js") ? ["dom.js", "errors.js", "files.js", "question.js", "sanitize.js", "text.js"] : null;
     if (allowed) assert.deepEqual(imports.filter((m) => !allowed.includes(m)), [], file);
-    if (!file.endsWith("/js/core/moodle.js") && !file.endsWith("/js/data/actions.js")) assert.ok(!/\.write\b/.test(code), file);
+    if (!["core/moodle.js", "data/actions.js", "data/attempt.js", "data/handin.js"].some((name) => file.endsWith("/js/" + name))) assert.ok(!/\.(write|upload)\b/.test(code), file);
     if (!file.includes("/js/core/")) {
       assert.ok(!/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|DOMParser|createObjectURL|document\.cookie|indexedDB|\.token\b/.test(code), file);
     }

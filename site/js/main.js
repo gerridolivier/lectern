@@ -21,20 +21,22 @@ import * as discussion from "./views/discussion.js";
 import * as forum from "./views/forum.js";
 import * as forums from "./views/forums.js";
 import * as messages from "./views/messages.js";
+import * as quiz from "./views/quiz.js";
+import * as quizzes from "./views/quizzes.js";
 import * as search from "./views/search.js";
 
 const add = { title: "Add a Moodle", render: () => signin.render({ onSignedIn, cancel: "#/account" }) };
 const ROUTES = {
   today, courses, course, assignments, assignment, grades, calendar, news, notifications, account,
-  forums, forum, discussion, search, bookmarks, messages, settings, add,
+  forums, forum, discussion, search, bookmarks, messages, settings, quizzes, quiz, add,
 };
 const NAV = [
-  ["today", "Today"], ["courses", "Courses"], ["assignments", "Assignments"], ["calendar", "Calendar"],
+  ["today", "Today"], ["courses", "Courses"], ["assignments", "Assignments"], ["quizzes", "Quizzes"], ["calendar", "Calendar"],
   ["grades", "Grades"], ["news", "News"],
 ];
 const MORE = [["search", "Search"], ["bookmarks", "Bookmarks"], ["notifications", "Notifications"], ["messages", "Messages"], ["settings", "Settings"]];
 // The list a detail page belongs to. Its number means nothing on another Moodle.
-const PARENT = { course: "courses", assignment: "assignments", forums: "courses", forum: "courses", discussion: "news", add: "account" };
+const PARENT = { course: "courses", assignment: "assignments", quiz: "quizzes", forums: "courses", forum: "courses", discussion: "news", add: "account" };
 
 const main = document.getElementById("main");
 const header = document.getElementById("header");

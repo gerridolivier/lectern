@@ -3,6 +3,7 @@
 // instance id; web addresses use the course module id (cmid).
 import { isSignedOutError } from "../core/errors.js";
 import { epoch, plain, withoutTricks } from "../core/text.js";
+import { submissionForm } from "./handin.js";
 import { byDue, gradeString, httpUrl, listCourses, settle } from "./courses.js";
 
 const DAY = 86400;
@@ -163,6 +164,7 @@ export async function assignment(client, cmid) {
     opens: epoch(a.allowsubmissionsfromdate),
     cutoff: epoch(a.cutoffdate),
     extension: data ? readStatus(data).extension : null,
+    form: submissionForm(client, a, data),
     files,
   };
 }

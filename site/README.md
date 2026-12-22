@@ -11,8 +11,10 @@ ever serves these files.
    function that isn't on one of its two lists.
    **Changes happen only on a click.** `WRITE_FUNCTIONS` lists the calls that
    change something. They go through `client.write()`, which only
-   `js/data/actions.js` may use, and which never repeats a request: no answer
-   is reported as "check in Moodle", not tried again. Opening a page must
+   `actions.js`, `attempt.js` and `handin.js` in `js/data/` may use. It never
+   repeats a request: no answer is reported as "check in Moodle", not tried
+   again. The one exception is saving quiz answers, where sending the same
+   answer twice is harmless. Opening a page must
    never change anything. Adding a function to either list is a security
    decision, and a test pins both.
 2. **The token never goes in a URL**, a log, an error message, the DOM or
@@ -99,6 +101,27 @@ js/data/actions.js
   starCourse, markDone, vote, reply, startDiscussion, muteDiscussion,
   readAllNotifications, readConversation, sendMessage, savePreference
      change something in Moodle; throw if Moodle didn't confirm it
+
+js/data/handin.js
+  submissionForm(client, assignment, status) -> what can be handed in, or why not here
+  saveSubmission(client, form, {text, keep, add, agreed}), handIn(client, form, {agreed})
+     Moodle replaces the whole submission on every save, so everything is
+     sent again, and the result is read back
+
+js/data/quizzes.js
+  listQuizzes, findQuiz, attemptsOf, withAttempts, bestGrade, access,
+  loadAttempt(client, quiz, id, password), review(client, quiz, id)
+
+js/data/attempt.js
+  startAttempt, saveAnswers, submitAttempt
+     a question is sent whole or not at all; every save is read back,
+     because Moodle says "saved" even when it dropped the answer
+
+js/core/question.js
+  renderQuestion({html, type}, client, {prefix}) -> {node, answerable, reason,
+     fields(), answered(), ...}. Draws a quiz question from the same allow-list
+     as other Moodle HTML plus form fields whose names start with `prefix`.
+     Question types that need Moodle's own scripts are shown but never sent
 
 js/data/messages.js
   conversations(client) -> [...] or null when messaging is turned off
