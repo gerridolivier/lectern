@@ -207,7 +207,43 @@
     };
   }
 
+  // Course metadata enables bookmarks but says nothing about what is due.
+  async function resolveDigest(todoRequest, deadlinesRequest, coursesRequest = []) {
+    // api() can return null for a successful response without JSON.
+    async function checked(request, valid) {
+      const value = await request;
+      if (!valid(value)) throw new Error("Unexpected response.");
+      return value;
+    }
+    const [todo, deadlines, courses] = await Promise.allSettled([
+      checked(todoRequest, (data) => Array.isArray(data?.outstanding)),
+      checked(deadlinesRequest, Array.isArray),
+      checked(coursesRequest, Array.isArray),
+    ]);
+    if (todo.status === "rejected" && deadlines.status === "rejected") {
+      throw todo.reason;
+    }
+
+    const warnings = [];
+    if (todo.status === "rejected") warnings.push("Could not load tasks. " + todo.reason.message);
+    if (deadlines.status === "rejected") warnings.push("Could not load calendar deadlines. " + deadlines.reason.message);
+    if (todo.value?.warnings?.length) {
+      warnings.push("Some tasks or completion details may be missing. Check Moodle for updates.");
+    }
+    const complete = warnings.length === 0;
+    if (courses.status === "rejected") warnings.push("Course bookmarks unavailable. " + courses.reason.message);
+
+    return {
+      todo: todo.value || {},
+      deadlines: deadlines.value || [],
+      courses: courses.value || [],
+      warning: warnings.join(" "),
+      emptyMessage: complete ? "Nothing due in the next two weeks." : null,
+    };
+  }
+
   root.TileCustomisation = {
+    resolveDigest: resolveDigest,
     STORAGE_KEY: STORAGE_KEY,
     defaultPrefs: defaultPrefs,
     loadPrefs: loadPrefs,
