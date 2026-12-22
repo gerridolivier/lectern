@@ -1,0 +1,258 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { isSameSite, normaliseAddress } from "../../site/js/core/address.js";
+import { explain, MoodleError } from "../../site/js/core/errors.js";
+import { md5 } from "../../site/js/core/md5.js";
+import { createClient, fileAddress, flatten, READ_FUNCTIONS } from "../../site/js/core/moodle.js";
+import { safeFileName } from "../../site/js/core/files.js";
+import { isTangled } from "../../site/js/core/sanitize.js";
+import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
+import { loadSite, saveSite } from "../../site/js/core/storage.js";
+import { epoch, plain, positiveInt } from "../../site/js/core/text.js";
+import { headers } from "./serve.mjs";
+
+const BASE = "https://moodle.example.edu";
+const TOKEN = "a".repeat(32);
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+test("addresses are reduced to the HTTPS root", () => {
+  for (const [input, want] of [
+    ["moodle.example.edu", BASE], [" https://Moodle.Example.edu/ ", BASE],
+    [BASE + "/course/view.php?id=3#x", BASE], [BASE + "/my/", BASE],
+    ["example.edu/moodle/login/index.php", "https://example.edu/moodle"],
+    ["https://example.edu:8443/moodle", "https://example.edu:8443/moodle"],
+  ]) assert.equal(normaliseAddress(input), want);
+  for (const bad of ["", "http://moodle.example.edu", "javascript:alert(1)", "https://user:pw@moodle.example.edu",
+    "ftp://moodle.example.edu", "localhost", "a b.com", "https://example.edu/a%2fb", "https://example.edu\\@evil.example"]) {
+    assert.throws(() => normaliseAddress(bad), bad);
+  }
+});
+
+test("same-site check is exact", () => {
+  assert.ok(isSameSite(BASE + "/", BASE));
+  for (const bad of ["http://moodle.example.edu", BASE + ".evil.example", BASE + "/other", "https://moodle.example.edu@evil.example", null]) {
+    assert.ok(!isSameSite(bad, BASE), String(bad));
+  }
+});
+
+test("md5 matches Node's at every padding boundary", () => {
+  for (const text of ["", "abc", ...[54, 55, 56, 57, 63, 64, 65, 119, 120, 200].map((n) => "é".repeat(3) + "x".repeat(n))]) {
+    assert.equal(md5(text), createHash("md5").update(text).digest("hex"));
+  }
+});
+
+test("parameters use Moodle's bracket format with 1/0 booleans", () => {
+  assert.deepEqual(flatten({ ids: [1, 2], o: { a: true, b: [false] }, skip: null }),
+    [["ids[0]", "1"], ["ids[1]", "2"], ["o[a]", "1"], ["o[b][0]", "0"]]);
+});
+
+test("the token travels only in the body, with redirects refused", async () => {
+  const seen = [];
+  const client = createClient({ base: BASE, token: TOKEN, fetch: async (url, init) => (seen.push([url, init]), json([])) });
+  await client.call("core_enrol_get_users_courses", { userid: 7 });
+  await client.file(BASE + "/pluginfile.php/1/mod_resource/content/0/notes.pdf?token=old&forcedownload=1");
+  for (const [url, init] of seen) {
+    assert.ok(!url.includes(TOKEN) && !url.includes("?"), url);
+    assert.ok(init.body.toString().includes(TOKEN));
+    assert.equal(init.method, "POST");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.cache, "no-store");
+    assert.equal(init.referrerPolicy, "no-referrer");
+    assert.equal(init.headers, undefined);
+  }
+  assert.equal(seen[1][0], BASE + "/webservice/pluginfile.php/1/mod_resource/content/0/notes.pdf");
+});
+
+// Adding a function here is a security decision: it must not change anything.
+test("the read-only list is exactly this", () => {
+  assert.deepEqual([...READ_FUNCTIONS].sort(), [
+    "core_calendar_get_calendar_events", "core_course_get_contents", "core_enrol_get_users_courses",
+    "core_webservice_get_site_info", "gradereport_user_get_grade_items", "message_popup_get_popup_notifications",
+    "mod_assign_get_assignments", "mod_assign_get_submission_status", "mod_forum_get_forum_discussions",
+    "mod_forum_get_forums_by_courses", "mod_quiz_get_quizzes_by_courses", "mod_quiz_get_user_attempts",
+  ]);
+});
+
+function fakeStorage() {
+  const store = {};
+  for (const [name, value] of Object.entries({
+    getItem: (key) => (Object.hasOwn(store, key) ? store[key] : null),
+    setItem: (key, item) => { store[key] = String(item); },
+    removeItem: (key) => { delete store[key]; },
+  })) Object.defineProperty(store, name, { value, enumerable: false });
+  return store;
+}
+const withStorage = () => ["localStorage", "sessionStorage"].forEach((name) =>
+  Object.defineProperty(globalThis, name, { value: fakeStorage(), configurable: true, writable: true }));
+
+test("a tampered saved sign-in is ignored", () => {
+  withStorage();
+  const good = { base: BASE, token: TOKEN, userid: 7, label: "X", fullname: "Sam Rivera" };
+  saveSite(good, { keep: true });
+  assert.deepEqual(loadSite(), good);
+  for (const bad of [{ base: "http://moodle.example.edu" }, { base: BASE + "/my" }, { token: "short" }, { userid: 0 }, { userid: "7" }]) {
+    localStorage.setItem("lectern:site:v1", JSON.stringify({ ...good, ...bad }));
+    assert.equal(loadSite(), null, JSON.stringify(bad));
+  }
+});
+
+test("a browser sign-in works once, for its own site, for 15 minutes", async () => {
+  const send = { fetch: async () => json({ userid: 7, siteurl: BASE, sitename: "X", fullname: "Y" }) };
+  const begin = () => {
+    withStorage();
+    const passport = new URL(beginBrowserSignIn(BASE)).searchParams.get("passport");
+    return "lectern://token=" + btoa(md5(BASE + passport) + ":::" + TOKEN);
+  };
+  let link = begin();
+  await assert.rejects(finishBrowserSignIn({ base: "https://other.example", link }, send), /timed out/);
+  assert.equal((await finishBrowserSignIn({ base: BASE, link }, send)).token, TOKEN);
+  await assert.rejects(finishBrowserSignIn({ base: BASE, link }, send), /timed out/);
+  link = begin();
+  const saved = JSON.parse(sessionStorage.getItem("lectern:pending:v1"));
+  sessionStorage.setItem("lectern:pending:v1", JSON.stringify({ ...saved, at: Date.now() - 16 * 60 * 1000 }));
+  await assert.rejects(finishBrowserSignIn({ base: BASE, link }, send), /timed out/);
+});
+
+test("hostile text is handled quickly and safely", () => {
+  const started = Date.now();
+  plain("<".repeat(900000));
+  assert.ok(isTangled("<b>".repeat(100000)));
+  assert.ok(isTangled("<b></i>".repeat(50000)));
+  assert.ok(Date.now() - started < 2000);
+  assert.ok(!isTangled("<div><p>One<p>Two<br></div>".repeat(5000)));
+  assert.equal(epoch(9e15), null);
+  assert.equal(safeFileName("a".repeat(300) + ".html.pdf").slice(-4), ".pdf");
+  assert.equal(safeFileName("../a\u202E/b:c.txt"), ".._a_b_c.txt");
+  assert.equal(safeFileName(""), "file");
+});
+
+test("functions off the read-only list never leave the browser", async () => {
+  let calls = 0;
+  const client = createClient({ base: BASE, token: TOKEN, fetch: async () => (calls++, json({})) });
+  for (const name of ["mod_assign_save_submission", "core_user_update_users", "mod_quiz_start_attempt", ""]) {
+    await assert.rejects(client.call(name), { code: "blocked" });
+  }
+  await assert.rejects(client.call("core_webservice_get_site_info", { wsfunction: "x" }), { code: "blocked" });
+  assert.equal(calls, 0);
+});
+
+test("the token is never sent to a file address off the Moodle", async () => {
+  let calls = 0;
+  const base = "https://example.edu/moodle";
+  const client = createClient({ base, token: TOKEN, fetch: async () => (calls++, json({})) });
+  for (const bad of [
+    "https://evil.example/pluginfile.php/1/x", "https://example.edu.evil.example/moodle/pluginfile.php/1/x",
+    "https://example.edu@evil.example/moodle/pluginfile.php/1/x", "http://example.edu/moodle/pluginfile.php/1/x",
+    "https://example.edu:444/moodle/pluginfile.php/1/x", "https://example.edu/other/pluginfile.php/1/x",
+    "https://example.edu/moodle/../evil/pluginfile.php/1/x", "https://example.edu/moodle/login/token.php",
+    "https://example.edu/moodle/pluginfile.php/%2e%2e%2flogin/x", "https://example.edu/moodle/pluginfile.php/..%2f..%2fx",
+    "//evil.example/pluginfile.php/1/x", "javascript:alert(1)", "",
+  ]) await assert.rejects(client.file(bad), { code: "badfile" }, bad);
+  assert.equal(calls, 0);
+  assert.equal(fileAddress(base + "/pluginfile.php/1/a b.png", base), base + "/webservice/pluginfile.php/1/a%20b.png");
+});
+
+test("identical calls are shared, failures aren't kept, and a closed client is dead", async () => {
+  let calls = 0;
+  let fail = true;
+  const client = createClient({ base: BASE, token: TOKEN, fetch: async () => (calls++, fail ? json({ exception: "x", errorcode: "invalidtoken" }) : json([])) });
+  await assert.rejects(client.call("core_course_get_contents", { courseid: 1 }), { code: "invalidtoken" });
+  fail = false;
+  await Promise.all([1, 2, 3].map(() => client.call("core_course_get_contents", { courseid: 1 })));
+  assert.equal(calls, 2);
+  client.close();
+  await assert.rejects(client.call("core_course_get_contents", { courseid: 1 }), { code: "invalidtoken" });
+  await assert.rejects(client.file(BASE + "/pluginfile.php/1/x"), { code: "invalidtoken" });
+  assert.equal(calls, 2);
+});
+
+test("at most six requests run at once, and all finish", async () => {
+  let now = 0;
+  let peak = 0;
+  const client = createClient({ base: BASE, token: TOKEN, fetch: async () => {
+    peak = Math.max(peak, ++now);
+    await new Promise((r) => setTimeout(r, 2));
+    now--;
+    return json([]);
+  } });
+  await Promise.all(Array.from({ length: 30 }, (_, i) => client.call("core_course_get_contents", { courseid: i + 1 })));
+  assert.equal(peak, 6);
+});
+
+test("a network failure never repeats the address or token", async () => {
+  const client = createClient({ base: BASE, token: TOKEN, fetch: async () => { throw new TypeError("failed " + TOKEN); } });
+  await assert.rejects(client.call("core_webservice_get_site_info"), (e) => !String(e.stack + e.message + explain(e)).includes(TOKEN));
+});
+
+test("handoff links only work for their own site and attempt", () => {
+  const link = (site, passport, scheme = "lectern") => `${scheme}://token=${btoa([md5(site + passport), TOKEN, "private1"].join(":::"))}`;
+  assert.equal(readHandoff(link(BASE, "p1"), BASE, "p1"), TOKEN);
+  assert.equal(readHandoff(link(BASE, "p1", "moodlemobile"), BASE, "p1"), TOKEN);
+  for (const bad of [link(BASE, "p2"), link("https://evil.example", "p1"), "lectern://token=!!", "lectern://token=" + btoa("a:::b"), "https://x/?a=1", ""]) {
+    assert.throws(() => readHandoff(bad, BASE, "p1"), (e) => e.showable && !e.message.includes(TOKEN));
+  }
+});
+
+test("password sign-in verifies the site and drops the private token", async () => {
+  const send = (siteurl) => async (url) => url.endsWith("/login/token.php")
+    ? json({ token: TOKEN, privatetoken: "secret" })
+    : json({ userid: 7, siteurl, sitename: "Example &amp; Co", fullname: "Sam Rivera" });
+  const site = await signInWithPassword({ base: BASE, username: " sam ", password: " pw " }, { fetch: send(BASE) });
+  assert.deepEqual(site, { base: BASE, token: TOKEN, userid: 7, label: "Example & Co", fullname: "Sam Rivera" });
+  await assert.rejects(signInWithPassword({ base: BASE, username: "s", password: "p" }, { fetch: send("https://other.example") }), /different address/);
+  await assert.rejects(signInWithPassword({ base: BASE, username: "s", password: "p" }, { fetch: async () => json({ error: "x", errorcode: "invalidlogin" }) }), { code: "invalidlogin" });
+});
+
+test("site lookup: known, unknown and mismatched", async () => {
+  const config = (extra) => async (url, init) => {
+    assert.equal(init.headers["Content-Type"], "text/plain");
+    return json([{ error: false, data: { wwwroot: BASE, enablewebservices: 1, enablemobilewebservice: 1, typeoflogin: 1, sitename: "X", ...extra } }]);
+  };
+  assert.equal((await lookUpSite(BASE, { fetch: config() })).mode, "password");
+  assert.equal((await lookUpSite(BASE, { fetch: config({ typeoflogin: 2 }) })).mode, "browser");
+  assert.equal((await lookUpSite(BASE, { fetch: async () => { throw new TypeError(); } })).mode, "unknown");
+  await assert.rejects(lookUpSite(BASE, { fetch: config({ wwwroot: "https://www.example.edu" }) }), /www\.example\.edu/);
+  await assert.rejects(lookUpSite(BASE, { fetch: config({ enablemobilewebservice: 0 }) }), { code: "servicenotavailable" });
+});
+
+test("text helpers", () => {
+  assert.equal(plain("Week 11 &amp; <b>Review</b>&#39;s"), "Week 11 & Review 's");
+  assert.equal(plain("evil\u202Efdp.html &#x202e;x"), "evilfdp.html x");
+  assert.equal(positiveInt("12"), 12);
+  for (const bad of ["0", "-1", "1e3", "1 ", "abc", "", null, "9".repeat(20)]) assert.equal(positiveInt(bad), null);
+  assert.ok(!explain(new MoodleError("weird", "<b>raw</b>")).includes("raw"));
+});
+
+const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : `${dir}/${e.name}`));
+const SITE = new URL("../../site", import.meta.url).pathname;
+
+test("source rules: no HTML sinks, eval, third parties, or stray network and storage use", () => {
+  for (const file of walk(SITE).filter((f) => f.endsWith(".js"))) {
+    const code = readFileSync(file, "utf8").replace(/^\s*\/\/.*$/gm, "");
+    const banned = /\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|setHTMLUnsafe|\beval\(|new Function|console\.|window\.open|import\(\s*["'`]https?:|from\s+["']https?:/;
+    assert.ok(!banned.test(code), file);
+    const imports = [...code.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]).filter((m) => m.includes("core/")).map((m) => m.split("core/")[1]);
+    const allowed = file.includes("/js/data/") ? ["errors.js", "text.js"]
+      : file.includes("/js/views/") && !file.endsWith("/signin.js") ? ["dom.js", "errors.js", "files.js", "sanitize.js", "text.js"] : null;
+    if (allowed) assert.deepEqual(imports.filter((m) => !allowed.includes(m)), [], file);
+    if (!file.includes("/js/core/")) {
+      assert.ok(!/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|DOMParser|createObjectURL|document\.cookie|indexedDB|\.token\b/.test(code), file);
+    }
+  }
+});
+
+test("every host config sends the same security headers", () => {
+  const html = readFileSync(SITE + "/index.html", "utf8");
+  const meta = /Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
+  const csp = headers["Content-Security-Policy"];
+  assert.equal(meta, csp.replace(" frame-ancestors 'none';", ""));
+  assert.ok(!/unsafe|\*/.test(csp));
+  for (const file of ["Caddyfile", "nginx.conf"]) {
+    const config = readFileSync(new URL(`../../deploy/${file}`, import.meta.url), "utf8");
+    for (const [name, value] of Object.entries(headers)) assert.ok(config.includes(`${name} "${value}"`), `${file}: ${name}`);
+  }
+  assert.ok(!/<script(?![^>]*\bsrc=")|\sstyle=|\son[a-z]+=|https?:\/\//.test(html));
+});

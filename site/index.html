@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Backup in case a host drops our headers. The full policy is in _headers. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src https:; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types lectern-moodle-html">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="A calmer view of your Moodle. Your sign-in stays in your browser.">
+  <title>Lectern</title>
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header id="header"></header>
+  <main id="main" tabindex="-1"><noscript>Lectern needs JavaScript, because it runs entirely in your browser.</noscript></main>
+  <footer class="site-footer">Lectern is unofficial and not affiliated with Moodle or any university. Your sign-in stays in this browser.</footer>
+</body>
+</html>

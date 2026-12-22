@@ -286,6 +286,19 @@ Verified on School (Moodle 4.5.8+, 449 functions enabled):
   sign in through single sign-on (`auth = oauth2`) usually have none, so
   every change is refused before anything reaches Moodle.
 
+## The website (in development)
+
+[`site/`](site/README.md) is a version of the dashboard that runs entirely in
+the browser: no install, and no server that sees your sign-in. It is read-only
+for now. To try it on your own computer:
+
+```bash
+node tests_js/site/serve.mjs
+```
+
+Then open http://127.0.0.1:8820. See the [plan](docs/hosted-site-plan.md) and
+the [hosting instructions](docs/deploy-site.md).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the test suite and the rules

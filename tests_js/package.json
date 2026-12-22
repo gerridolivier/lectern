@@ -1,0 +1,13 @@
+{
+  "name": "lectern-tests",
+  "private": true,
+  "type": "module",
+  "description": "Test tools only. Nothing here ships with the site.",
+  "scripts": {
+    "test": "node --test *.test.mjs site/*.test.mjs",
+    "browser": "node site/browser-check.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
