@@ -32,7 +32,7 @@ const soon = (id, title, description) => h("label", { class: "method-option" },
     h("span", { class: "method-description", id: `${id}-description` }, description)),
   h("span", { class: "radio-indicator", "aria-hidden": "true" }));
 
-export function render({ notice, onSignedIn }) {
+export function render({ notice = "", onSignedIn, cancel = "" }) {
   const card = h("div", {});
   const page = h("div", { class: "signin" },
     h("img", { class: "corner-blossoms", src: "img/bloom-branch.svg", alt: "" }),
@@ -112,7 +112,8 @@ export function render({ notice, onSignedIn }) {
       h("fieldset", { class: "connection-methods" },
         h("legend", {}, "More sign-in options"),
         soon("automatic", "Connect automatically", "Let your browser bring you back here."),
-        soon("qr", "Use a QR code", "Scan or import a Moodle login code.")));
+        soon("qr", "Use a QR code", "Scan or import a Moodle login code.")),
+      cancel && h("p", { class: "actions" }, h("a", { class: "tap", href: cancel }, "Cancel")));
   }
 
   function askPassword(base, offerBrowser) {

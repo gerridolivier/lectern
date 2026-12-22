@@ -1,11 +1,12 @@
 import { h } from "../core/dom.js";
 import { renderMoodle } from "../core/sanitize.js";
 import { events } from "../data/calendar.js";
-import { empty, fold, format, moodleLink, page, time } from "./parts.js";
+import { empty, fold, format, markable, moodleLink, page, time } from "./parts.js";
 
 export const title = "Calendar";
 
 const PER_DAY = 3;
+const SHOW = [["", "All", () => true], ["assignments", "Assignments", (e) => e.kind === "assign"], ["quizzes", "Quizzes", (e) => e.kind === "quiz"], ["mine", "My events", (e) => e.kind === "user"]];
 const clock = { hour: "2-digit", minute: "2-digit" };
 const seconds = (date) => Math.floor(date.getTime() / 1000);
 const key = (date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
@@ -16,7 +17,7 @@ function chosenMonth(value, today) {
   return match ? new Date(Number(match[1]), Number(match[2]) - 1, 1) : new Date(today.getFullYear(), today.getMonth(), 1);
 }
 
-const monthHref = (date) => `#/calendar?month=${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+const monthHref = (date, show) => `#/calendar?month=${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}${show ? `&show=${show}` : ""}`;
 
 function grid(days, month, byDay, todayKey, label) {
   const weeks = [];
@@ -35,20 +36,21 @@ function grid(days, month, byDay, todayKey, label) {
     })))));
 }
 
-function entry(client, event) {
+function entry(client, saved, event) {
   const end = event.duration > 0 ? event.start + event.duration : null;
   const sameDay = end && key(new Date(end * 1000)) === key(new Date(event.start * 1000));
-  return h("li", { class: "item" },
+  return markable(saved, h("li", { class: "item" },
     h("h4", {}, event.name),
     h("p", { class: "meta" },
       h("span", {}, time(event.start, format(event.start, clock)),
         end ? [" to ", time(end, format(end, sameDay ? clock : { day: "numeric", month: "short", ...clock }))] : null),
       event.courseName ? h("span", {}, event.courseName) : null),
     event.descriptionHtml ? fold("Details", () => renderMoodle(event.descriptionHtml, client)) : null,
-    h("p", { class: "actions" }, moodleLink(event.url, event.name)));
+    h("p", { class: "actions" }, moodleLink(event.url, event.name))),
+  { type: "event", id: event.id, label: event.name, href: event.url || monthHref(new Date(event.start * 1000)) });
 }
 
-export async function render({ client, query, now }) {
+export async function render({ client, query, now, saved }) {
   const today = new Date(now * 1000);
   const month = chosenMonth(query.get("month"), today);
   const year = month.getFullYear();
@@ -62,7 +64,8 @@ export async function render({ client, query, now }) {
   const cells = Math.ceil((lead + length) / 7) * 7;
   const days = Array.from({ length: cells }, (_, i) => new Date(year, index, 1 - lead + i));
 
-  const found = await events(client, { start: seconds(days[0]), end: seconds(new Date(year, index, 1 - lead + cells)) - 1 });
+  const [show, , wanted] = SHOW.find(([name]) => name === query.get("show")) ?? SHOW[0];
+  const found = (await events(client, { start: seconds(days[0]), end: seconds(new Date(year, index, 1 - lead + cells)) - 1 })).filter(wanted);
   const byDay = new Map();
   const agenda = new Map();
   for (const event of [...found].sort((a, b) => a.start - b.start)) {
@@ -74,15 +77,17 @@ export async function render({ client, query, now }) {
 
   return page("Calendar",
     h("nav", { class: "actions month-nav", "aria-label": "Months" },
-      h("a", { class: "button", href: monthHref(new Date(year, index - 1, 1)) }, "Previous"),
-      h("a", { class: "button", href: "#/calendar" }, "Today"),
-      h("a", { class: "button", href: monthHref(next) }, "Next")),
+      h("a", { class: "button", href: monthHref(new Date(year, index - 1, 1), show) }, "Previous"),
+      h("a", { class: "button", href: show ? `#/calendar?show=${show}` : "#/calendar" }, "Today"),
+      h("a", { class: "button", href: monthHref(next, show) }, "Next")),
+    h("nav", { class: "actions filters", "aria-label": "Show" }, SHOW.map(([name, text]) =>
+      h("a", { class: "button", href: monthHref(month, name), "aria-current": name === show && "true" }, text))),
     h("h2", {}, label),
     grid(days, month, byDay, key(today), label),
     agenda.size === 0
       ? empty("Nothing on the calendar this month.")
       : h("section", { class: "card" }, [...agenda.values()].map((list) => [
         h("h3", {}, time(list[0].start, format(list[0].start, { weekday: "long", day: "numeric", month: "long" }))),
-        h("ul", { class: "rows" }, list.map((event) => entry(client, event))),
+        h("ul", { class: "rows" }, list.map((event) => entry(client, saved, event))),
       ])));
 }

@@ -39,9 +39,23 @@ export async function listCourses(client) {
       visible: c.visible !== 0 && c.visible !== false,
       starred: Boolean(Number(c.isfavourite ?? 0)),
       lastAccess: epoch(c.lastaccess),
+      categoryId: Number(c.category) || null,
       url: `${client.base}/course/view.php?id=${c.id}`,
     }))
     .sort((a, b) => b.starred - a.starred || (b.lastAccess ?? 0) - (a.lastAccess ?? 0) || a.name.localeCompare(b.name));
+}
+
+// Category id -> {name, order}. Optional: some sites don't share them.
+export async function categories(client, courses) {
+  const ids = [...new Set(courses.map((c) => c.categoryId).filter(Boolean))];
+  if (!ids.length) return new Map();
+  try {
+    const list = await client.call("core_course_get_categories", { criteria: [{ key: "ids", value: ids.join(",") }], addsubcategories: false });
+    return new Map(list.map((c) => [c.id, { name: plain(c.name), order: Number(c.sortorder) || 0 }]));
+  } catch (error) {
+    if (isSignedOutError(error)) throw error;
+    return new Map();
+  }
 }
 
 const TYPE_NAMES = {
@@ -53,16 +67,24 @@ const TYPE_NAMES = {
 };
 
 function toModule(client, m) {
+  const contents = (m.contents ?? []).filter((f) => httpUrl(f.fileurl));
+  // A page or book arrives as web files that only make sense when opened.
+  const isText = m.modname === "page" || m.modname === "book";
   return {
     cmid: m.id,
+    instance: m.instance ?? null,
     name: plain(m.name),
     type: String(m.modname ?? ""),
     typeName: Object.hasOwn(TYPE_NAMES, m.modname) ? TYPE_NAMES[m.modname] : plain(m.modplural) || String(m.modname ?? ""),
     url: moodleUrl(client, m.url),
     available: m.uservisible !== false,
     descriptionHtml: m.description || "",
-    files: (m.contents ?? [])
-      .filter((f) => f.type === "file" && httpUrl(f.fileurl))
+    link: m.modname === "url" ? contents.find((f) => f.type === "url")?.fileurl ?? "" : "",
+    chapters: m.modname !== "book" ? [] : contents
+      .filter((f) => f.type === "file" && f.filename === "index.html")
+      .map((f) => ({ name: plain(f.content) || "Chapter", url: f.fileurl })),
+    files: contents
+      .filter((f) => f.type === "file" && !isText)
       .map((f) => ({ name: withoutTricks(f.filename), url: f.fileurl, size: Number(f.filesize) || 0, mimetype: f.mimetype || "" })),
   };
 }

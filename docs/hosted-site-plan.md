@@ -125,8 +125,8 @@ the website's security is mostly about that one string.
   on our origin can read the token. Defences:
   - A strict Content-Security-Policy, sent as a response header:
     `default-src 'none'; script-src 'self'; style-src 'self';
-    connect-src https:; img-src 'self' data: blob:; frame-src 'self';
-    base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
+    connect-src https:; img-src 'self' data: blob:; frame-src blob:;
+    base-uri 'none'; form-action 'none'; frame-ancestors 'self'`.
     `connect-src` has to allow any HTTPS origin, because the student
     chooses their Moodle.
   - No inline scripts, no `eval` and no third-party code. There are no
@@ -220,7 +220,9 @@ starts.
    - Write down every answer in this file.
 1. **Sign-in and read-only basics:** setup, sign-out, courses, grades,
    deadlines and to-do, calendar, announcements, course contents, and
-   opening files. That alone is a useful site.
+   opening files. Then the rest of the reading side: search, bookmarks,
+   activities, assignment instructions, PDF preview, forums, filters and
+   several Moodles at once. That alone is a useful site.
 2. **Quizzes and assignments:** attempts, saving, review, and assignment
    status. These are the most fragile parts, so they get the most tests.
 3. **Everything else** from the `modules/` package, plus writes that

@@ -1,9 +1,9 @@
 // Router, navigation and error display.
-import { h } from "./core/dom.js";
+import { h, route, setMoodleName } from "./core/dom.js";
 import { explain, isSignedOutError } from "./core/errors.js";
 import { releasePageImages } from "./core/files.js";
 import { createClient } from "./core/moodle.js";
-import { forgetSite, loadSite, onSiteChange } from "./core/storage.js";
+import { activeSite, loadSites, onSiteChange, removeSite, savedFor, setActive } from "./core/storage.js";
 import * as signin from "./views/signin.js";
 import * as today from "./views/today.js";
 import * as courses from "./views/courses.js";
@@ -14,17 +14,35 @@ import * as calendar from "./views/calendar.js";
 import * as news from "./views/news.js";
 import * as notifications from "./views/notifications.js";
 import * as account from "./views/account.js";
+import * as assignment from "./views/assignment.js";
+import * as bookmarks from "./views/bookmarks.js";
+import * as discussion from "./views/discussion.js";
+import * as forum from "./views/forum.js";
+import * as forums from "./views/forums.js";
+import * as search from "./views/search.js";
 
-const ROUTES = { today, courses, course, assignments, grades, calendar, news, notifications, account };
+const add = { title: "Add a Moodle", render: () => signin.render({ onSignedIn, cancel: "#/account" }) };
+const ROUTES = {
+  today, courses, course, assignments, assignment, grades, calendar, news, notifications, account,
+  forums, forum, discussion, search, bookmarks, add,
+};
 const NAV = [
-  ["today", "Today"], ["courses", "Courses"], ["assignments", "Assignments"], ["grades", "Grades"],
-  ["calendar", "Calendar"], ["news", "News"], ["notifications", "Notifications"],
+  ["today", "Today"], ["courses", "Courses"], ["assignments", "Assignments"], ["calendar", "Calendar"],
+  ["grades", "Grades"], ["news", "News"],
 ];
+const MORE = [["search", "Search"], ["bookmarks", "Bookmarks"], ["notifications", "Notifications"]];
+// The list a detail page belongs to. Its number means nothing on another Moodle.
+const PARENT = { course: "courses", assignment: "assignments", forums: "courses", forum: "courses", discussion: "news", add: "account" };
 
 const main = document.getElementById("main");
 const header = document.getElementById("header");
-let session = null; // {site, client}
+let session = null; // {site, client, saved}
 let navigation = 0;
+let flash = null; // a message for the top of the next page
+
+const nameOf = (site) => site.base.replace("https://", "");
+// Pages get everything about a site except the token.
+const publicSite = (site) => ({ id: site.id, name: nameOf(site), label: site.label, base: site.base, fullname: site.fullname });
 
 function parseRoute() {
   const [path, query = ""] = location.hash.replace(/^#\/?/, "").split("?", 2);
@@ -41,23 +59,72 @@ function signInBrand() {
     h("span", {}, "Lectern", h("span", { class: "brand-dot", "aria-hidden": "true" }, ".")));
 }
 
-function drawHeader(current) {
-  header.replaceChildren(h("div", { class: session ? "header-row" : "header-row signin-header" },
-    session ? brand() : [signInBrand(), signin.help()],
-    session && h("nav", { class: "nav", "aria-label": "Pages" }, NAV.map(([name, label]) =>
-      h("a", { href: `#/${name}`, "aria-current": (name === current || (name === "courses" && current === "course")) && "page" }, label))),
-    session && h("a", { class: "account-link", href: "#/account", "aria-current": current === "account" && "page" },
-      session.site.fullname || "Account")));
-  // The page list scrolls sideways on phones; keep the current page in sight.
-  const nav = header.querySelector(".nav");
-  const here = nav?.querySelector("[aria-current]");
-  if (here) nav.scrollLeft = here.offsetLeft - nav.offsetLeft - (nav.clientWidth - here.offsetWidth) / 2;
+function moreMenu(current) {
+  const menu = h("details", { class: "more" },
+    h("summary", {}, "More"),
+    h("div", { class: "more-links" }, MORE.map(([name, label]) =>
+      h("a", { href: `#/${name}`, "aria-current": name === current && "page" }, label,
+        name === "bookmarks" ? [" ", h("span", { class: "muted", id: "mark-count" })] : null))));
+  if (MORE.some(([name]) => name === current)) menu.classList.add("current");
+  return menu;
+}
+addEventListener("click", (event) => {
+  const menu = header.querySelector(".more[open]");
+  if (menu && !menu.querySelector("summary").contains(event.target)) menu.open = false;
+});
+addEventListener("keydown", (event) => {
+  const menu = event.key === "Escape" && header.querySelector(".more[open]");
+  if (!menu) return;
+  menu.open = false;
+  menu.querySelector("summary").focus();
+});
+
+function drawMarkCount() {
+  const count = session?.saved.marks().length;
+  const badge = document.getElementById("mark-count");
+  if (badge) badge.textContent = count ? `(${count})` : "";
 }
 
-function endSession() {
-  session?.client.close();
+function sitePicker(current) {
+  const sites = loadSites();
+  if (sites.length < 2) return null;
+  return h("select", { class: "site-picker", "aria-label": "Moodle to show", onchange: (event) => {
+    const next = sites.find((s) => s.id === event.target.value);
+    if (next) location.hash = `#/${PARENT[current] || current}?m=${encodeURIComponent(nameOf(next))}`;
+  } }, sites.map((s) => h("option", { value: s.id, selected: s.id === session.site.id }, s.label)));
+}
+
+function drawHeader(current) {
+  if (!session) {
+    header.replaceChildren(h("div", { class: "header-row signin-header" }, signInBrand(), signin.help()));
+    return;
+  }
+  const here = PARENT[current] || current;
+  header.replaceChildren(h("div", { class: "header-row" },
+    brand(),
+    h("nav", { class: "nav-row", "aria-label": "Pages" },
+      h("div", { class: "nav" }, NAV.map(([name, label]) =>
+        h("a", { href: `#/${name}`, "aria-current": name === here && "page" }, label))),
+      moreMenu(here)),
+    h("div", { class: "account-row" }, sitePicker(current),
+      h("a", { class: "account-link", href: "#/account", "aria-current": here === "account" && "page" }, session.site.fullname || "Account"))));
+  drawMarkCount();
+  // The page list scrolls sideways on phones; keep the current page in sight.
+  const nav = header.querySelector(".nav");
+  const link = nav.querySelector("[aria-current]");
+  if (link) nav.scrollLeft = link.offsetLeft - nav.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+}
+
+function onSignedIn() {
+  history.pushState(null, "", "#/today");
+  begin();
+}
+
+function endSession(options) {
+  session.client.close();
+  removeSite(session.site.id, options);
   session = null;
-  forgetSite();
+  setMoodleName("");
 }
 
 function showSignIn(notice = "") {
@@ -66,13 +133,21 @@ function showSignIn(notice = "") {
   drawHeader("");
   main.removeAttribute("aria-busy");
   document.title = "Sign in · Lectern";
-  main.replaceChildren(signin.render({ notice, onSignedIn: () => { location.hash = "#/today"; begin(); } }));
+  const others = loadSites();
+  main.replaceChildren(signin.render({
+    notice: others.length ? [h("p", {}, notice), others.map((s) => h("p", {}, h("a", { href: `#/today?m=${encodeURIComponent(nameOf(s))}` }, `Go to ${s.label}`)))] : notice,
+    onSignedIn,
+  }));
 }
 
 async function show() {
-  if (!session) return showSignIn();
-  const mine = ++navigation;
+  if (!session) return loadSites().length ? begin() : showSignIn();
   const { name, params, query } = parseRoute();
+  const wanted = query.get("m");
+  if (wanted !== null && wanted !== nameOf(session.site)) return begin();
+  if (wanted === null) history.replaceState(null, "", route(location.hash.startsWith("#/") ? location.hash : "#/today"));
+
+  const mine = ++navigation;
   const view = ROUTES[name];
   document.title = `${view.title} · Lectern`;
   drawHeader(name);
@@ -82,40 +157,64 @@ async function show() {
   let content;
   try {
     content = await view.render({
-      client: session.client, site: publicSite(session.site), params, query,
-      now: Math.floor(Date.now() / 1000), signOut,
+      client: session.client, site: publicSite(session.site), sites: loadSites().map(publicSite), params, query,
+      now: Math.floor(Date.now() / 1000), saved: session.saved, signOut, go: (hash) => { location.hash = route(hash); },
     });
   } catch (error) {
     if (mine !== navigation) return;
     if (isSignedOutError(error)) {
-      endSession();
+      endSession({ keepSaved: true });
       return showSignIn(explain(error));
     }
-    content = h("div", { class: "error", role: "alert" }, h("p", {}, explain(error)),
-      h("button", { type: "button", onclick: show }, "Try again"));
+    content = h("div", { class: "page" }, h("h1", {}, view.title), h("div", { class: "error", role: "alert" }, h("p", {}, explain(error)),
+      h("button", { type: "button", onclick: show }, "Try again")));
   }
   if (mine !== navigation) return; // the student has moved on
   main.removeAttribute("aria-busy");
-  main.replaceChildren(content);
-  main.focus({ preventScroll: true });
+  main.replaceChildren(...[flash && h("div", { class: "page flash" }, h("div", { class: "notice", role: "status" }, flash)), content].filter(Boolean));
+  flash = null;
   scrollTo(0, 0);
+  const target = content.querySelector("[data-focus]");
+  (target || main).focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "center" });
 }
 
-// Pages get everything about the site except the token.
-const publicSite = ({ id, label, base, fullname }) => ({ id, label, base, fullname });
-
-function signOut() {
-  const base = session?.site.base;
-  endSession();
+function signOut(id) {
+  const gone = loadSites().find((s) => s.id === id);
+  if (session?.site.id === id) endSession();
+  else removeSite(id);
+  const message = [h("p", {}, "You're signed out. Lectern has removed your sign-in from this browser."),
+    gone && h("p", {}, "On a shared computer, ", h("a", { href: gone.base + "/login/logout.php" }, "sign out of Moodle"), " too. That is separate.")];
+  if (loadSites().length) {
+    flash = message;
+    history.replaceState(null, "", "#/account");
+    return begin();
+  }
   history.replaceState(null, "", location.pathname);
-  showSignIn([h("p", {}, "You're signed out. Lectern has removed your sign-in from this browser."),
-    base && h("p", {}, "On a shared computer, ", h("a", { href: base + "/login/logout.php" }, "sign out of Moodle"), " too. That is separate.")]);
+  showSignIn(message);
 }
 
+// Opens the Moodle that the address names, or the last one used.
 function begin() {
-  const site = loadSite();
+  const wanted = parseRoute().query.get("m");
+  const named = wanted === null ? null : loadSites().find((s) => nameOf(s) === wanted);
+  const site = named || activeSite();
   session?.client.close();
-  session = site && { site, client: createClient(site) };
+  session = null;
+  if (!site) return showSignIn();
+  // Another Moodle's page numbers would show the wrong course, so start over.
+  if (wanted !== null && !named) {
+    flash = h("p", {}, "That link is for a Moodle you aren't signed in to here.");
+    history.replaceState(null, "", "#/today");
+  }
+  setActive(site.id);
+  setMoodleName(nameOf(site));
+  const saved = savedFor(site);
+  session = { site, client: createClient(site), saved: { ...saved, toggleMark: (mark) => {
+    const marked = saved.toggleMark(mark);
+    drawMarkCount();
+    return marked;
+  } } };
   show();
 }
 
@@ -125,7 +224,7 @@ document.querySelector(".skip-link").addEventListener("click", (event) => {
   event.preventDefault();
   main.focus();
 });
-onSiteChange(() => location.reload());
+onSiteChange(() => session?.site, () => location.reload());
 // A page restored by the back button after sign-out must not show old data.
 addEventListener("pageshow", (event) => event.persisted && location.reload());
 begin();

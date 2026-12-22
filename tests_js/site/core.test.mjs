@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { isSameSite, normaliseAddress } from "../../site/js/core/address.js";
+import { route, setMoodleName } from "../../site/js/core/dom.js";
 import { explain, MoodleError } from "../../site/js/core/errors.js";
 import { md5 } from "../../site/js/core/md5.js";
 import { createClient, fileAddress, flatten, READ_FUNCTIONS } from "../../site/js/core/moodle.js";
 import { safeFileName } from "../../site/js/core/files.js";
 import { isTangled } from "../../site/js/core/sanitize.js";
 import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
-import { loadSite, saveSite } from "../../site/js/core/storage.js";
+import { activeSite, loadSites, removeSite, savedFor, saveSite } from "../../site/js/core/storage.js";
 import { epoch, plain, positiveInt } from "../../site/js/core/text.js";
 import { headers } from "./serve.mjs";
 
@@ -69,10 +70,15 @@ test("the token travels only in the body, with redirects refused", async () => {
 // Adding a function here is a security decision: it must not change anything.
 test("the read-only list is exactly this", () => {
   assert.deepEqual([...READ_FUNCTIONS].sort(), [
-    "core_calendar_get_calendar_events", "core_course_get_contents", "core_enrol_get_users_courses",
-    "core_webservice_get_site_info", "gradereport_user_get_grade_items", "message_popup_get_popup_notifications",
-    "mod_assign_get_assignments", "mod_assign_get_submission_status", "mod_forum_get_forum_discussions",
-    "mod_forum_get_forums_by_courses", "mod_quiz_get_quizzes_by_courses", "mod_quiz_get_user_attempts",
+    "core_calendar_get_action_events_by_timesort", "core_calendar_get_calendar_events",
+    "core_completion_get_activities_completion_status", "core_course_get_categories", "core_course_get_contents",
+    "core_enrol_get_users_courses", "core_webservice_get_site_info", "gradereport_user_get_grade_items",
+    "message_popup_get_popup_notifications", "mod_assign_get_assignments", "mod_assign_get_submission_status",
+    "mod_choice_get_choice_options", "mod_choice_get_choices_by_courses", "mod_data_get_databases_by_courses",
+    "mod_forum_get_discussion_posts", "mod_forum_get_forum_discussions", "mod_forum_get_forums_by_courses",
+    "mod_h5pactivity_get_h5pactivities_by_courses", "mod_lesson_get_lessons_by_courses", "mod_page_get_pages_by_courses",
+    "mod_quiz_get_attempt_review", "mod_quiz_get_quizzes_by_courses", "mod_quiz_get_user_attempts",
+    "mod_scorm_get_scorms_by_courses", "mod_wiki_get_wikis_by_courses", "mod_workshop_get_workshops_by_courses",
   ]);
 });
 
@@ -92,11 +98,69 @@ test("a tampered saved sign-in is ignored", () => {
   withStorage();
   const good = { base: BASE, token: TOKEN, userid: 7, label: "X", fullname: "Sam Rivera" };
   saveSite(good, { keep: true });
-  assert.deepEqual(loadSite(), good);
+  assert.deepEqual(loadSites(), [{ id: BASE + "#7", ...good }]);
+  // The shape saved before several Moodles were possible still works.
+  localStorage.setItem("lectern:site:v1", JSON.stringify(good));
+  assert.equal(activeSite().token, TOKEN);
   for (const bad of [{ base: "http://moodle.example.edu" }, { base: BASE + "/my" }, { token: "short" }, { userid: 0 }, { userid: "7" }]) {
     localStorage.setItem("lectern:site:v1", JSON.stringify({ ...good, ...bad }));
-    assert.equal(loadSite(), null, JSON.stringify(bad));
+    assert.equal(activeSite(), null, JSON.stringify(bad));
   }
+});
+
+const OTHER = "https://learn.example.org";
+const person = (base, userid = 7) => ({ base, token: TOKEN, userid, label: base, fullname: "Sam Rivera" });
+
+test("several Moodles: each is signed out on its own, and the last leaves nothing", () => {
+  withStorage();
+  saveSite(person(BASE), { keep: true });
+  savedFor(activeSite()).toggleMark({ type: "course", id: 1, label: "Physics", href: "#/course/1" });
+  saveSite(person(OTHER), { keep: false });
+  assert.equal(activeSite().base, OTHER);
+  assert.ok(!JSON.stringify(localStorage).includes(OTHER), "a session-only sign-in stays out of localStorage");
+  savedFor(activeSite()).setOpenSections(1, [2]);
+  assert.equal(savedFor(activeSite()).marks().length, 0, "bookmarks belong to one Moodle");
+  removeSite(OTHER + "#7");
+  assert.equal(activeSite().base, BASE);
+  assert.ok(!JSON.stringify([localStorage, sessionStorage]).includes(OTHER));
+  assert.equal(savedFor(activeSite()).marks().length, 1);
+  removeSite(BASE + "#7");
+  assert.equal(JSON.stringify([localStorage, sessionStorage]), "[{},{}]");
+});
+
+test("bookmarks survive an expired sign-in but never reach another person", () => {
+  withStorage();
+  const mark = { type: "course", id: 1, label: "Physics", href: "#/course/1" };
+  saveSite(person(BASE), { keep: true });
+  assert.equal(savedFor(activeSite()).toggleMark(mark), true);
+  removeSite(BASE + "#7", { keepSaved: true });
+  assert.ok(!JSON.stringify(localStorage).includes(TOKEN));
+  saveSite(person(BASE), { keep: false });
+  assert.equal(savedFor(activeSite()).marks().length, 1);
+  assert.equal(JSON.stringify(localStorage), "{}", "bookmarks follow a session-only sign-in");
+  saveSite(person(BASE, 8), { keep: true });
+  assert.equal(savedFor(activeSite()).marks().length, 0);
+  assert.ok(!JSON.stringify([localStorage, sessionStorage]).includes("Physics"));
+});
+
+test("tampered bookmarks can't become script or outside links", () => {
+  withStorage();
+  saveSite(person(BASE), { keep: true });
+  const mark = (href) => ({ type: "course", id: "1", label: "x", href, addedAt: 1 });
+  const good = [mark("#/course/1"), mark(BASE + "/mod/quiz/view.php?id=1")];
+  localStorage.setItem(`lectern:marks:v1:${BASE}#7`, JSON.stringify([...good, mark("javascript:alert(1)"), mark("https://evil.example/"),
+    mark(BASE + ".evil.example/"), mark(BASE + "@evil.example/"), mark("//evil.example"), null, 5, { type: "<b>", label: "x", href: "#/a" }]));
+  assert.deepEqual(savedFor(activeSite()).marks(), good);
+  localStorage.setItem(`lectern:marks:v1:${BASE}#7`, "{broken");
+  assert.deepEqual(savedFor(activeSite()).marks(), []);
+});
+
+test("links inside Lectern name their Moodle; other links are left alone", () => {
+  assert.equal(route("#/course/1"), "#/course/1");
+  setMoodleName("example.edu/moodle");
+  assert.equal(route("#/course/1?item=2"), "#/course/1?item=2&m=example.edu%2Fmoodle");
+  assert.equal(route("https://example.org/#/x"), "https://example.org/#/x");
+  setMoodleName("");
 });
 
 test("a browser sign-in works once, for its own site, for 15 minutes", async () => {
@@ -248,7 +312,7 @@ test("every host config sends the same security headers", () => {
   const html = readFileSync(SITE + "/index.html", "utf8");
   const meta = /Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
   const csp = headers["Content-Security-Policy"];
-  assert.equal(meta, csp.replace(" frame-ancestors 'none';", ""));
+  assert.equal(meta, csp.replace(" frame-ancestors 'self';", ""));
   assert.ok(!/unsafe|\*/.test(csp));
   for (const file of ["Caddyfile", "nginx.conf"]) {
     const config = readFileSync(new URL(`../../deploy/${file}`, import.meta.url), "utf8");

@@ -2,6 +2,22 @@
 import { epoch, plain } from "../core/text.js";
 import { moodleUrl, listCourses } from "./courses.js";
 
+// Other things due soon, as Moodle's own timeline sees them.
+export async function upcoming(client, { now, days = 14 }) {
+  const { events: list = [] } = await client.call("core_calendar_get_action_events_by_timesort", {
+    // Rounded so that coming back to the page can reuse the answer.
+    timesortfrom: now - (now % 300), timesortto: now - (now % 300) + days * 86400, limitnum: 50,
+  });
+  return list.map((e) => ({
+    name: plain(e.name),
+    kind: e.modulename || e.eventtype || "event",
+    courseId: e.course?.id ?? null,
+    courseName: plain(e.course?.fullname),
+    due: epoch(e.timesort),
+    url: moodleUrl(client, e.url),
+  })).filter((e) => e.due);
+}
+
 export async function events(client, { start, end }) {
   const courses = await listCourses(client);
   const courseNames = new Map(courses.map((c) => [c.id, c.name]));
