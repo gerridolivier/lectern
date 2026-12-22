@@ -53,7 +53,8 @@ What changed from the plan below:
   questions are drawn the same way, in Lectern's own style, with ordinary
   form fields added. Kinds that need Moodle's scripts (dragging, drawing,
   file answers) and quizzes that must be answered in order send the student
-  to Moodle. Formulas in MathML are drawn; raw TeX is shown as text.
+  to Moodle. Formulas in MathML and the common
+  parts of TeX are drawn; TeX that Lectern doesn't know is shown as written.
 - **Moodle's data** is kept in memory only, never in browser storage.
 - **Two fixed lists of Moodle functions:** one that reads and one that
   changes something. The client refuses everything else. Changes are sent

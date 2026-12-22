@@ -149,7 +149,11 @@ main { flex: 1; width: 100%; min-width: 0; }
 .question-body input[type="text"], .question-body select, .question-body textarea { max-width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--control); border-radius: 12px; background: var(--surface); color: var(--ink); }
 .question-body textarea { display: block; width: 100%; resize: vertical; }
 .question-body label { margin-right: 8px; }
-.moodle-html math { font-size: 1.15em; }
+.moodle-html math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Noto Sans Math", math; font-size: 1.1em; }
+.moodle-html math[display="block"] { margin: 10px 0; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+.moodle-html mtd.left { text-align: left; }
+.moodle-html mtd.right { text-align: right; }
+.moodle-html mtable.aligned mtd { padding-inline: 0; }
 .question-body table { border-collapse: collapse; }
 .question-body td { padding: 4px 12px 4px 0; }
 .question-body [hidden] { display: none; }

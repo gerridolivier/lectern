@@ -50,6 +50,8 @@ export function renderQuestion({ html, type }, client, { prefix, silent = false 
     if (kinds.contains("history") || kinds.contains("questionflag") || kinds.contains("qtype_multichoice_clearchoice")) return true;
     if (/^h[1-6]$/.test(tag) && (kinds.contains("accesshide") || kinds.contains("sr-only") || kinds.contains("visually-hidden"))) return true;
     if (silent && tag === "img") return true;
+    // "Question 1" for screen readers, which the heading already says.
+    if (source.parentNode?.localName === "legend" && ["sr-only", "visually-hidden", "accesshide"].some((c) => kinds.contains(c))) return true;
     const add = (node, children = false) => {
       into.append(node);
       if (children) walk(source, node);

@@ -5,6 +5,7 @@
 import { safeHref } from "./dom.js";
 import { downloadFile, showImage } from "./files.js";
 import { fileAddress } from "./moodle.js";
+import { appendText } from "./tex.js";
 import { plain } from "./text.js";
 
 const KEEP = new Set(("a abbr b blockquote br caption cite code dd del dfn div dl dt em figcaption figure "
@@ -172,7 +173,12 @@ export function renderMoodle(html, client, { pick = (body) => body, special = nu
     for (const child of from.childNodes) {
       if (++count > MAX_NODES) return;
       if (child.nodeType === 3) {
-        into.append(child.data);
+        // Formulas stay as written inside code, as they do in Moodle.
+        if (into.namespaceURI === MATH_NS || ["code", "pre", "kbd", "samp"].includes(into.localName)) into.append(child.data);
+        else {
+          appendText(into, child.data);
+          if (/\\|\$\$/.test(child.data)) count += Math.ceil(child.data.length / 2);
+        }
         continue;
       }
       if (child.nodeType !== 1) continue;
