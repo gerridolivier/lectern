@@ -373,4 +373,4 @@ Verified on School (Moodle 4.5.8+, 449 functions enabled):
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the test suite and the rules
-the code depends on. Report security problems privately, not in a public issue.
+the code depends on. Report security problems privately, as [SECURITY.md](SECURITY.md) explains.

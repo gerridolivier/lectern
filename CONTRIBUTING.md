@@ -10,8 +10,8 @@ than the ones it was tested on.
   issue (or comment on one) before you write code, so we can agree on the
   approach.
 - **Security problems** (anything that could expose a token, a password or
-  another student's data): don't open a public issue. Report it privately
-  through the repository's **Security → Report a vulnerability** page.
+  another student's data): don't open a public issue. Report it
+  privately, as [SECURITY.md](SECURITY.md) explains.
 - Lectern is unofficial and isn't affiliated with Moodle HQ or any
   university. Don't add code or wording that suggests otherwise.
 

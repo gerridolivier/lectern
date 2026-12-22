@@ -32,5 +32,6 @@ export async function render({ client, site, sites, signOut }) {
       h("a", { class: "button", href: site.base + "/user/managetoken.php" }, "Open Security keys in Moodle")),
     h("section", { class: "card" },
       h("h2", {}, "Where your information goes"),
-      h("p", {}, "Your sign-in and your bookmarks are kept in this browser. Courses, marks and files come straight from your Moodle to this page and are forgotten when you close it. Lectern has no server that receives them.")));
+      h("p", {}, "Your sign-in and your bookmarks are kept in this browser. Courses, marks and files come straight from your Moodle to this page and are forgotten when you close it. Lectern has no server that receives them."),
+      h("a", { class: "button", href: "privacy.html", target: "_blank", rel: "noopener noreferrer" }, "Read the privacy page")));
 }

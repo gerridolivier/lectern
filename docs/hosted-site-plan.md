@@ -240,9 +240,9 @@ starts.
    favourites).
 4. **Server-side add-ons**, if any are needed (see below).
 5. **Public launch:**
-   - a privacy page (what stays in the browser, what we never see)
+   - done: a privacy page (what stays in the browser, what we never see)
    - the "unofficial" disclaimer
-   - `SECURITY.md`
+   - done: `SECURITY.md`
    - a domain
    - a short write-up of the "an AI can act as you" issue for institutions
 

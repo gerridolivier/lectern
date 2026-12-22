@@ -427,4 +427,8 @@ test("every host config sends the same security headers", () => {
     for (const [name, value] of Object.entries(headers)) assert.ok(config.includes(`${name} "${value}"`), `${file}: ${name}`);
   }
   assert.ok(!/<script(?![^>]*\bsrc=")|\sstyle=|\son[a-z]+=|https?:\/\//.test(html));
+  // The privacy page is plain HTML: no scripts, nothing from elsewhere.
+  const privacy = readFileSync(SITE + "/privacy.html", "utf8");
+  assert.ok(!/<script|<iframe|<form|\sstyle=|\son[a-z]+=|\bsrc="http/.test(privacy));
+  assert.ok(/default-src 'none'/.test(privacy) && !/script-src|connect-src/.test(privacy));
 });

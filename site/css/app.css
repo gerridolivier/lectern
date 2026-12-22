@@ -134,6 +134,11 @@ main:focus { outline: none; }
 main { flex: 1; width: 100%; min-width: 0; }
 .page { max-width: 880px; margin: 0 auto; padding: 16px 16px 40px; }
 .site-footer { max-width: 880px; margin: 0 auto; padding: 16px; color: var(--muted); font-size: 0.8rem; text-align: center; }
+.site-footer p { margin: 0; }
+.site-footer .tap { justify-content: center; }
+
+.prose h2 { margin-top: 28px; }
+.prose li { margin-bottom: 8px; }
 
 /* Blocks */
 .card { display: block; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px 18px; margin: 0 0 14px; }
@@ -145,6 +150,8 @@ main { flex: 1; width: 100%; min-width: 0; }
 .unread h2 { font-weight: 700; }
 .item h2 { font-size: 1.2rem; }
 .rows > li, .modules > li { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+/* A linked title is as tall as a fingertip, without moving what is around it. */
+:is(h2, h3) > a:only-child:not(.cover) { display: inline-block; min-width: 44px; padding-block: 12px; margin-block: -12px; }
 .glance { font-size: 1.05rem; }
 .muted { color: var(--muted); }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: 0.9rem; }
@@ -386,6 +393,13 @@ details.card[open] { padding-bottom: 16px; }
   .month [aria-current="date"] { outline: 3px solid var(--sage); outline-offset: -3px; }
   .today-label { margin-left: 4px; font-weight: 700; }
   .event-chip { display: block; margin-top: 3px; padding: 1px 5px; border-radius: 6px; background: var(--wash); color: var(--ink); }
+}
+
+/* Safari ignores the height of its own dropdowns, so they are drawn here. */
+:root select {
+  appearance: none; -webkit-appearance: none; padding-right: 36px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position: right 19px center, right 14px center; background-size: 5px 5px; background-repeat: no-repeat;
 }
 
 @media (prefers-reduced-motion: reduce) {

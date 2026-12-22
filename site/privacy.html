@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Backup in case a host drops our headers. The full policy is in _headers. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="What Lectern keeps, where it goes, and how to remove it.">
+  <title>Privacy · Lectern</title>
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header><div class="header-row"><a class="brand" href="./"><img src="img/icon.svg" alt="" width="32" height="32">Lectern</a></div></header>
+  <main id="main" tabindex="-1">
+    <div class="page prose">
+      <h1>Privacy</h1>
+      <div class="notice">
+        <p><strong>In short:</strong> Lectern runs in your browser and talks straight to your Moodle. The people who run Lectern never receive your password, your sign-in, your marks or your work.</p>
+      </div>
+
+      <h2>What stays in your browser</h2>
+      <ul>
+        <li><strong>Your sign-in.</strong> Your Moodle's address and name, your name and user number there, and the key Moodle gives Lectern in exchange for your sign-in. That key works much like a password.</li>
+        <li><strong>Your choices.</strong> Your bookmarks, which course sections you left open, and your font.</li>
+      </ul>
+      <p>If you tick “Keep me signed in on this device”, this stays until you sign out. If you untick it, it's meant to go when you close the tab, but some browsers can bring a closed tab back. Signing out is the sure way to remove it.</p>
+      <p>Lectern uses no cookies, and has no analytics, adverts or trackers.</p>
+
+      <h2>What goes to your Moodle</h2>
+      <ul>
+        <li><strong>Your password,</strong> if you type it into Lectern. It goes only to the Moodle address you entered, and is never saved. If you sign in on your university's own page, Lectern never sees your password at all.</li>
+        <li><strong>Requests for your courses, marks, messages and files.</strong> They're shown on the page and not saved, except files you choose to download.</li>
+        <li><strong>Changes you make,</strong> such as handing in work, answering a quiz or posting in a forum.</li>
+      </ul>
+      <p>Your university can see this activity, just as it can when you use Moodle itself. Its own privacy rules apply.</p>
+
+      <h2>What the people who run Lectern can see</h2>
+      <p>This site only sends out Lectern's own pages. As with any website, the company that hosts it can see your internet (IP) address, the kind of browser you use, and when you opened the site. It isn't told which Moodle you use or what you do there.</p>
+
+      <h2>Other websites</h2>
+      <p>Lectern loads nothing from other websites by itself. If you open a link from a course, that website has its own privacy rules. Lectern doesn't tell it where you came from.</p>
+
+      <h2>Removing everything</h2>
+      <ul>
+        <li><strong>From this browser:</strong> go to Account and sign out of each Moodle. That removes your sign-in, bookmarks and other choices.</li>
+        <li><strong>If you lost a device, or forgot to sign out:</strong> in Moodle, open Security keys and reset the “Moodle mobile web service” key. That stops the old key everywhere, including in the Moodle app. Signing out of Lectern doesn't do this by itself.</li>
+      </ul>
+      <p>There's nothing for the people who run Lectern to delete, because they hold nothing about you.</p>
+
+      <h2>Staying safe</h2>
+      <ul>
+        <li>On a shared computer, untick “Keep me signed in on this device” and sign out when you finish.</li>
+        <li>Browser extensions can read the pages you open, including this one. Only install ones you trust.</li>
+        <li>Lectern's code is public, so other people can run their own changed copies. This page only covers this site.</li>
+      </ul>
+
+      <h2>Questions and changes</h2>
+      <p>Lectern is an unofficial project. It isn't affiliated with Moodle or any university. You can read the code or ask a question on <a href="https://github.com/gerridolivier/lectern" rel="noopener noreferrer">GitHub</a>. Questions there are public, so leave out personal details.</p>
+      <p>If any of this changes, this page will change too. Last updated on 22 December 2026.</p>
+    </div>
+  </main>
+  <footer class="site-footer"><a class="tap" href="./">Back to Lectern</a></footer>
+</body>
+</html>
