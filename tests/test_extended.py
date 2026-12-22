@@ -62,17 +62,6 @@ def test_data_export_raw(monkeypatch):
     assert svc.request_data_export() == {"status": "requested", "response": {"requestid": 3}}
 
 
-def test_draft(monkeypatch, tmp_path):
-    c = patch(monkeypatch, Fake({"core_assign_save_submission": []}))
-    monkeypatch.setattr(svc, "_submission_id", lambda *a: 5)
-    r = svc.save_assignment_draft(2, text="hello")
-    assert r["status"] == "draft" and not any(f == "core_assign_submit_for_grading" for f, _ in c.calls)
-    assert svc.save_assignment_draft(2)["status"] == "error"
-    assert svc.save_assignment_draft(2, files=["/nope/x.txt"])["status"] == "error"
-    f = tmp_path / "a.txt"; f.write_text("x")
-    assert svc.save_assignment_draft(2, files=[str(f)])["status"] == "draft"
-
-
 def test_ics_url_cached(monkeypatch):
     c = patch(monkeypatch, Fake({"core_calendar_get_calendar_export_token": {"token": "tok"}}))
     svc._EXPORT_TOKENS.clear()

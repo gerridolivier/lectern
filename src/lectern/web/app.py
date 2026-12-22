@@ -1461,6 +1461,8 @@ async def assignment_submit(request: Request) -> Response:
       - JSON  {"text": "...", "finalize": true}            -> online-text submission
       - any other Content-Type: the raw file bytes as the body, with
         ?filename=<name>&finalize=<bool>                    -> file submission
+    Without finalize it is saved as a draft. accept_statement=true agrees to the
+    assignment's statement, which comes back as status "statement_required".
     Returns the service's {status, submission_id, warnings} unchanged."""
     try:
         assignment_id = _path_id(request, "id")
@@ -1470,8 +1472,8 @@ async def assignment_submit(request: Request) -> Response:
             text = body.get("text") if isinstance(body, dict) else None
             if not isinstance(text, str):
                 raise ValueError('JSON body must be like {"text": "...", "finalize": true}.')
-            finalize = bool(body.get("finalize", True))
-            result = await run_in_threadpool(svc.submit_assignment_text, assignment_id, text, finalize, instance)
+            finalize = body.get("finalize") is True
+            result = await run_in_threadpool(svc.submit_assignment_text, assignment_id, text, finalize, instance, body.get("accept_statement") is True)
             return JSONResponse(result)
         filename = Path(request.query_params.get("filename", "")).name
         if not filename:
@@ -1484,11 +1486,12 @@ async def assignment_submit(request: Request) -> Response:
             raise ValueError("Empty file.")
         if len(data) > MAX_UPLOAD_BYTES:
             return JSONResponse({"error": "File is larger than the 50 MB limit."}, status_code=413)
-        finalize = _bool(request, "finalize", True)
+        finalize = _bool(request, "finalize", False)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / filename
             path.write_bytes(data)
-            result = await run_in_threadpool(svc.submit_assignment_file, assignment_id, str(path), filename, finalize, instance)
+            result = await run_in_threadpool(svc.submit_assignment_file, assignment_id, str(path), filename, finalize, instance,
+                                             _bool(request, "accept_statement", False))
         return JSONResponse(result)
     except Exception as exc:
         return _error_response(exc)

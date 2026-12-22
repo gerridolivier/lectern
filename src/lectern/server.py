@@ -445,14 +445,18 @@ def get_calendar_events(
 
 @mcp.tool()
 def submit_assignment_text(
-    assignment_id: int, text: str, finalize: bool = True, instance: str = DEFAULT_INSTANCE
+    assignment_id: int, text: str, finalize: bool = False, accept_statement: bool = False,
+    instance: str = DEFAULT_INSTANCE,
 ) -> dict[str, Any]:
-    """Submit an online-text assignment answer (WRITES to Moodle; only call when
-    the user explicitly asked to submit). assignment_id is the 'id' from
-    list_assignments. With finalize=False the text is saved as a draft and not
-    turned in. Returns {status: submitted|draft|failed, submission_id, warnings}."""
+    """Save a plain-text assignment answer as a DRAFT (WRITES to Moodle; only on
+    an explicit request). Replaces the earlier typed answer. assignment_id is the
+    'id' from list_assignments. finalize=True hands it in, which usually can't be
+    undone: only when the user clearly asked to hand it in. accept_statement=True
+    only after the user has read and agreed to the statement returned as
+    status 'statement_required'. Returns {status: draft|submitted|failed|
+    statement_required, submission_id, warnings}, as Moodle reports it."""
     return moodle_service.submit_assignment_text(
-        assignment_id=assignment_id, text=text, finalize=finalize, instance=instance
+        assignment_id=assignment_id, text=text, finalize=finalize, accept_statement=accept_statement, instance=instance
     )
 
 
@@ -461,15 +465,29 @@ def submit_assignment_file(
     assignment_id: int,
     file_path: str,
     filename: Optional[str] = None,
-    finalize: bool = True,
+    finalize: bool = False,
+    accept_statement: bool = False,
     instance: str = DEFAULT_INSTANCE,
 ) -> dict[str, Any]:
-    """Submit a local file as an assignment answer (WRITES to Moodle; only call
-    when the user explicitly asked to submit). assignment_id is the 'id' from
-    list_assignments. With finalize=False the file is saved as a draft and not
-    turned in. Returns {status: submitted|draft|failed, submission_id, warnings}."""
+    """Save a local file as a DRAFT assignment submission (WRITES to Moodle; only
+    on an explicit request). Other files stay, but one with the same name is
+    replaced, as is the only file when just one is allowed. finalize,
+    accept_statement and the result work as in submit_assignment_text."""
     return moodle_service.submit_assignment_file(
-        assignment_id=assignment_id, file_path=file_path, filename=filename, finalize=finalize, instance=instance
+        assignment_id=assignment_id, file_path=file_path, filename=filename, finalize=finalize,
+        accept_statement=accept_statement, instance=instance
+    )
+
+
+@mcp.tool()
+def hand_in_assignment(
+    assignment_id: int, accept_statement: bool = False, instance: str = DEFAULT_INSTANCE
+) -> dict[str, Any]:
+    """Hand in the draft already saved in Moodle, as it is (WRITES to Moodle).
+    Usually can't be undone: only when the user clearly asked to hand it in.
+    accept_statement and the result work as in submit_assignment_text."""
+    return moodle_service.hand_in_assignment(
+        assignment_id=assignment_id, accept_statement=accept_statement, instance=instance
     )
 
 

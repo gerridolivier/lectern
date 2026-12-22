@@ -209,7 +209,7 @@ Accepted as designed: `get_quiz_results` shows at most 10 name matches and
 says so in its `note` and `matched` count.
 
 ## Constraint to respect — tool count
-There are now 103 tools: `server.py` 62, `extended_server.py` 31 and
+There are now 104 tools: `server.py` 63, `extended_server.py` 31 and
 `niche_server.py` 10. Toolsets (`src/lectern/toolsets.py`, `--toolsets` or
 `LECTERN_TOOLSETS`) let a client load only the groups it needs, and
 `tests/test_toolsets.py` fails if a new tool is not assigned to exactly one set.

@@ -4,14 +4,18 @@ docstring fluff for the model — those concerns belong in `server.py`.
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
 import os
 import re
 import time
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+
+import httpx
 
 from .instances import canonical_instance, get_instance, list_instance_names
 from .moodle_client import MoodleError, TOKEN_EXPIRY_ERRORCODES
@@ -381,73 +385,278 @@ def list_assignments(course_id: Any = None, instance: str = DEFAULT_INSTANCE) ->
     return assignments
 
 
-def _submission_id(client: Any, assignment_id: int) -> Optional[int]:
-    """Best-effort lookup of the current submission's id (None if unavailable)."""
-    try:
-        status = client.call("mod_assign_get_submission_status", assignid=assignment_id)
-        return ((status.get("lastattempt") or {}).get("submission") or {}).get("id")
-    except MoodleError as exc:
-        logger.warning("could not read submission id for assignment %s: %s", assignment_id, exc)
+# ---- handing in an assignment ----
+#
+# Saving a submission replaces it: a typed answer that isn't sent is blanked,
+# and files missing from a new set are deleted. Moodle also drops files it
+# doesn't accept without saying so. So everything is checked first, sent back in
+# full, and read back afterwards. The website does the same in
+# site/js/data/handin.js.
+
+
+def _assignment_settings(client: Any, assignment_id: int) -> dict[str, Any]:
+    data = client.call("mod_assign_get_assignments")
+    for course in data.get("courses") or []:
+        for a in course.get("assignments") or []:
+            if a.get("id") == assignment_id:
+                return a
+    raise ValueError(f"No assignment with id {assignment_id} in your courses. Use the 'id' from list_assignments.")
+
+
+def _own_submission(client: Any, assignment: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """(last attempt, submission) as Moodle has them now; the group's
+    submission when the assignment is handed in as a group."""
+    data = client.call("mod_assign_get_submission_status", assignid=assignment["id"])
+    last = data.get("lastattempt") or {}
+    return last, last.get("teamsubmission" if assignment.get("teamsubmission") else "submission") or {}
+
+
+def _plugin(submission: dict[str, Any], kind: str) -> dict[str, Any]:
+    return next((p for p in submission.get("plugins") or [] if p.get("type") == kind), {})
+
+
+def _typed_answer(submission: dict[str, Any]) -> dict[str, Any]:
+    fields = _plugin(submission, "onlinetext").get("editorfields") or []
+    return next((f for f in fields if f.get("name") == "onlinetext"), {})
+
+
+def _submitted_files(submission: dict[str, Any]) -> list[dict[str, Any]]:
+    return [f for area in _plugin(submission, "file").get("fileareas") or [] for f in area.get("files") or []]
+
+
+def _version(submission: dict[str, Any]) -> tuple[Any, Any]:
+    return submission.get("status") or "new", submission.get("timemodified")
+
+
+def _plain_to_html(text: str) -> str:
+    paragraphs = re.split(r"\n\s*\n", text.replace("\r\n", "\n").strip())
+    return "".join("<p>" + html.escape(p, quote=False).replace("\n", "<br>") + "</p>" for p in paragraphs)
+
+
+def _same_text(a: Any, b: Any) -> bool:
+    return (html_to_text(a) or "").split() == (html_to_text(b) or "").split()
+
+
+def _stored_filename(name: str) -> str:
+    """The name Moodle will store (its PARAM_FILE cleaning), so it can be
+    recognised when the submission is read back."""
+    name = re.sub(r"[\x00-\x1f\x7f]|[&<>\"`|':\\/]", "", unicodedata.normalize("NFC", name))
+    name = re.sub(r"\.\.+", "", name)
+    if name in ("", "."):
+        raise ValueError("Give the file a proper name first.")
+    return name
+
+
+def _file_set(client: Any, submission: dict[str, Any], limit: int, name: str, content: bytes) -> list[tuple[str, bytes]]:
+    """The full new set of files. Files already there are kept, except one with
+    the same name, or the only one when just one is allowed."""
+    old = [f for f in _submitted_files(submission) if f.get("filename") != name]
+    if limit == 1:
+        return [(name, content)]
+    if len(old) + 1 > limit:
+        raise ValueError(f"This assignment allows {limit} files and already has {len(old)}. Remove one in Moodle first.")
+    if any((f.get("filepath") or "/") != "/" for f in old):
+        raise ValueError("Your files there are in folders, which would be lost. Add this file in Moodle instead.")
+    files = []
+    for f in old:
+        data = client.download_file(f["fileurl"])
+        if f.get("filesize") and len(data) != f["filesize"]:
+            raise ValueError(f"Could not load {f['filename']} in full, so nothing was changed. Try again.")
+        files.append((f["filename"], data))
+    return [*files, (name, content)]
+
+
+def _needs_statement(assignment: dict[str, Any], accept_statement: bool) -> Optional[dict[str, Any]]:
+    if not assignment.get("requiresubmissionstatement") or accept_statement:
         return None
+    return {
+        "status": "statement_required",
+        "statement": html_to_text(assignment.get("submissionstatement"))
+        or "This submission is my own work, except where I have acknowledged the use of the works of other people.",
+        "warnings": ["Nothing was sent. Show the student this statement; only they can agree to it."],
+    }
 
 
-def _save_and_finalize(
-    client: Any, assignment_id: int, plugindata: dict[str, Any], finalize: bool
+def _finalize(client: Any, assignment: dict[str, Any], accept_statement: bool) -> list[Any]:
+    """Ask Moodle to take the draft as handed in. Returns its complaints; the
+    caller reads the real status back either way."""
+    try:
+        return list(client.call("mod_assign_submit_for_grading", assignmentid=assignment["id"],
+                                acceptsubmissionstatement=bool(accept_statement)) or [])
+    except (MoodleError, httpx.HTTPError) as exc:
+        message = str(exc) if isinstance(exc, MoodleError) else "Lost the connection to Moodle."
+        logger.warning("assignment %s: hand-in failed: %s", assignment["id"], type(exc).__name__)
+        return [{"item": "submit_for_grading", "message": message}]
+
+
+def _outcome(
+    assignment: dict[str, Any], submission: dict[str, Any], warnings: list[Any], finalize: bool,
+    last: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
-    """Shared tail of both submit tools: save the draft, then (only if asked)
-    submit it for grading. Failing to finalize leaves a saved draft."""
-    warnings: list[Any] = list(
-        client.call("core_assign_save_submission", assignmentid=assignment_id, plugindata=plugindata) or []
-    )
-    logger.info("assignment %s: draft saved (%d warning(s))", assignment_id, len(warnings))
-    status = "draft"
-    if warnings:
-        # Moodle refused to save (e.g. locked, past cutoff); finalizing would only fail too.
-        return {"status": "failed", "submission_id": None, "warnings": warnings}
-    if finalize:
-        try:
-            final_warnings = client.call(
-                "core_assign_submit_for_grading", assignmentid=assignment_id, acceptsubmissionstatement=1
-            ) or []
-        except MoodleError as exc:
-            logger.warning("assignment %s: saved but finalize failed: %s", assignment_id, exc)
-            warnings.append({"item": "submit_for_grading", "message": str(exc)})
+    """What Moodle holds now, never what we asked for."""
+    status = submission.get("status") or "new"
+    if finalize and status != "submitted" and not warnings:
+        own = ((last or {}).get("submission") or {}).get("status")
+        if assignment.get("teamsubmission") and own == "submitted":
+            # The group's work stays a draft until every member hands in.
+            warnings = ["The student's own part is handed in. Moodle is waiting for the other group members to hand in too."]
         else:
-            warnings.extend(final_warnings)
-            status = "draft" if final_warnings else "submitted"
-            logger.info("assignment %s: finalize -> %s", assignment_id, status)
-    return {"status": status, "submission_id": _submission_id(client, assignment_id), "warnings": warnings}
+            warnings = ["Moodle has not marked this as handed in. Check the assignment in Moodle."]
+    result = {"status": status if status in ("draft", "submitted") else "failed",
+              "submission_id": submission.get("id"), "warnings": warnings}
+    if assignment.get("teamsubmission"):
+        result["group_submission"] = True
+    return result
+
+
+def _save_submission(
+    client: Any,
+    assignment_id: int,
+    *,
+    text: Optional[str] = None,
+    file: Optional[tuple[str, bytes]] = None,
+    finalize: bool = False,
+    accept_statement: bool = False,
+) -> dict[str, Any]:
+    """Save a typed answer and/or one file, and hand it in only if `finalize`."""
+    a = _assignment_settings(client, assignment_id)
+    settings = {(c.get("plugin"), c.get("name")): c.get("value")
+                for c in a.get("configs") or [] if c.get("subtype") == "assignsubmission"}
+    kinds = {plugin for (plugin, name), value in settings.items() if name == "enabled" and str(value) == "1"}
+    if a.get("nosubmissions") or not kinds & {"file", "onlinetext"}:
+        raise ValueError("This assignment takes no online submissions.")
+    if kinds - {"file", "onlinetext", "comments"}:
+        raise ValueError("This assignment asks for something Lectern can't hand in. Use Moodle.")
+    if a.get("timelimit"):
+        raise ValueError("This assignment has a time limit, which only starts properly in Moodle. Use Moodle.")
+    if text is not None and "onlinetext" not in kinds:
+        raise ValueError("This assignment doesn't take a typed answer, only files.")
+    if file and "file" not in kinds:
+        raise ValueError("This assignment doesn't take files, only a typed answer.")
+    if not finalize and not a.get("submissiondrafts"):
+        raise ValueError("This assignment has no drafts: saving hands it in straight away. Nothing was sent. "
+                         "If the student wants to hand it in now, use finalize=True.")
+    if finalize and (statement := _needs_statement(a, accept_statement)):
+        return statement
+
+    last, before = _own_submission(client, a)
+    if last.get("canedit") is not True or last.get("locked"):
+        raise ValueError("Moodle doesn't allow changes to this submission now. It may be closed, locked or already handed in.")
+
+    plugindata: dict[str, Any] = {}
+    if "onlinetext" in kinds:
+        old = _typed_answer(before)
+        if text is not None:
+            if "pluginfile.php" in (old.get("text") or ""):
+                raise ValueError("Your answer in Moodle has pictures or files in it, which would be lost. Edit it in Moodle.")
+            limit = int(settings.get(("onlinetext", "wordlimit")) or 0)
+            if str(settings.get(("onlinetext", "wordlimitenabled"))) == "1" and limit and len(text.split()) > limit:
+                raise ValueError(f"The answer is over the limit of {limit} words.")
+            answer = {"text": _plain_to_html(text), "format": 1}
+        else:
+            if "pluginfile.php" in (old.get("text") or ""):
+                raise ValueError("Your answer in Moodle has pictures or files in it, which would be lost. Add the file in Moodle.")
+            answer = {"text": old.get("text") or "", "format": old.get("format") or 1}
+        plugindata["onlinetext_editor"] = {**answer, "itemid": 0}
+
+    names: Optional[set[str]] = None
+    if file:
+        name, content = _stored_filename(file[0]), file[1]
+        if not content:
+            raise ValueError(f"{name} is empty.")
+        max_bytes = int(settings.get(("file", "maxsubmissionsizebytes")) or 0)
+        if max_bytes and len(content) > max_bytes:
+            raise ValueError(f"{name} is too large for this assignment.")
+        # Groups such as "document" are Moodle's own; only it knows what's in them.
+        types = re.split(r"[\s,;]+", str(settings.get(("file", "filetypeslist")) or "").strip().lower())
+        if all(t.startswith(".") for t in types) and Path(name).suffix.lower() not in types:
+            raise ValueError(f"{name} isn't a type this assignment takes ({', '.join(types)}).")
+        files = _file_set(client, before, int(settings.get(("file", "maxfilesubmissions")) or 1), name, content)
+        itemid = 0
+        for each, data in files:
+            itemid = client.upload_file(each, data, itemid)
+        plugindata["files_filemanager"] = itemid
+        names = {each for each, _ in files}
+        if _version(_own_submission(client, a)[1]) != _version(before):
+            raise ValueError("Your submission changed somewhere else in the meantime, so nothing was saved. Try again.")
+
+    refused = client.call("mod_assign_save_submission", assignmentid=a["id"], plugindata=plugindata)
+    if refused:
+        return {"status": "failed", "submission_id": before.get("id"), "warnings": list(refused)}
+
+    _, saved = _own_submission(client, a)
+    problems = []
+    if names is not None:
+        kept = {f.get("filename") for f in _submitted_files(saved)}
+        if names - kept:
+            problems.append(f"Moodle left out {', '.join(sorted(names - kept))}. Check your submission in Moodle.")
+        elif kept != names:
+            problems.append("Moodle's list of files isn't what was sent. Check your submission in Moodle.")
+    if "onlinetext_editor" in plugindata and not _same_text(_typed_answer(saved).get("text"), plugindata["onlinetext_editor"]["text"]):
+        problems.append("Moodle's copy of the answer isn't what was sent. Check your submission in Moodle.")
+    if problems:
+        if saved.get("status") != "submitted":
+            problems.append("It was not handed in.")
+        return {**_outcome(a, saved, problems, False), "status": "failed"}
+
+    warnings: list[Any] = []
+    if finalize and a.get("submissiondrafts"):
+        warnings = _finalize(client, a, accept_statement)
+        last, saved = _own_submission(client, a)
+    logger.info("assignment %s: saved, now %s", a["id"], saved.get("status"))
+    return _outcome(a, saved, warnings, finalize, last)
 
 
 def submit_assignment_text(
-    assignment_id: int, text: str, finalize: bool = True, instance: str = DEFAULT_INSTANCE
+    assignment_id: int, text: str, finalize: bool = False, instance: str = DEFAULT_INSTANCE,
+    accept_statement: bool = False,
 ) -> dict[str, Any]:
-    """Submit an online-text answer. WRITES to Moodle. Saves the text, then
-    finalizes for grading unless finalize=False (status 'draft': saved but not
-    turned in). Finalizing also accepts the site's submission statement."""
+    """Save a plain-text answer as a draft, or hand it in with finalize=True.
+    WRITES to Moodle. Replaces the earlier typed answer; files stay."""
     if not text or not text.strip():
         raise ValueError("text must not be empty")
-    client = get_instance(instance)
-    plugindata = {"onlinetext_editor": {"text": text, "format": 1, "itemid": 0}}
-    return _save_and_finalize(client, assignment_id, plugindata, finalize)
+    return _save_submission(get_instance(instance), int(assignment_id), text=text, finalize=finalize,
+                            accept_statement=accept_statement)
+
+
+def _read_upload(file_path: str) -> tuple[str, bytes]:
+    path = Path(file_path).expanduser()
+    if not path.is_file():
+        raise ValueError(f"not a file: {file_path}")
+    return path.name, path.read_bytes()
 
 
 def submit_assignment_file(
     assignment_id: int,
     file_path: str,
     filename: Optional[str] = None,
-    finalize: bool = True,
+    finalize: bool = False,
     instance: str = DEFAULT_INSTANCE,
+    accept_statement: bool = False,
 ) -> dict[str, Any]:
-    """Submit a local file. WRITES to Moodle. Uploads to the draft area, saves
-    it as the submission, then finalizes unless finalize=False."""
-    path = Path(file_path).expanduser()
-    if not path.is_file():
-        raise ValueError(f"not a file: {file_path}")
+    """Save a local file as a draft, or hand it in with finalize=True. WRITES to
+    Moodle. The typed answer and other files stay; see _file_set."""
+    name, content = _read_upload(file_path)
+    return _save_submission(get_instance(instance), int(assignment_id), file=(filename or name, content),
+                            finalize=finalize, accept_statement=accept_statement)
+
+
+def hand_in_assignment(
+    assignment_id: int, accept_statement: bool = False, instance: str = DEFAULT_INSTANCE
+) -> dict[str, Any]:
+    """Hand in the draft exactly as Moodle has it now. WRITES to Moodle."""
     client = get_instance(instance)
-    itemid = client.upload_file(filename or path.name, path.read_bytes())
-    logger.info("assignment %s: uploaded %s as draft %s", assignment_id, filename or path.name, itemid)
-    return _save_and_finalize(client, assignment_id, {"files_filemanager": itemid}, finalize)
+    a = _assignment_settings(client, int(assignment_id))
+    _, before = _own_submission(client, a)
+    if before.get("status") == "submitted":
+        return _outcome(a, before, ["It was already handed in; nothing was changed."], True)
+    if before.get("status") != "draft":
+        raise ValueError("There is no saved draft to hand in.")
+    if statement := _needs_statement(a, accept_statement):
+        return statement
+    warnings = _finalize(client, a, accept_statement)
+    last, after = _own_submission(client, a)
+    return _outcome(a, after, warnings, True, last)
 
 
 def list_conversations(instance: str = DEFAULT_INSTANCE, limit: int = 50) -> list[dict[str, Any]]:
@@ -2964,25 +3173,16 @@ def get_group_members(group_id: int, instance: str = DEFAULT_INSTANCE) -> list[d
 def save_assignment_draft(
     assignment_id: int, text: str = "", files: Optional[list[str]] = None, instance: str = DEFAULT_INSTANCE
 ) -> dict[str, Any]:
-    """Save (replacing any earlier draft) a draft submission for the user's own
-    assignment without submitting it. `files` are local paths that exist; at
-    most one file is supported. WRITES to Moodle."""
+    """Save a draft for the user's own assignment without handing it in. `files`
+    are local paths; at most one. WRITES to Moodle."""
     try:
         files = files or []
         if not text.strip() and not files:
             raise ValueError("give some text or a file")
         if len(files) > 1:
-            raise ValueError("only one file per draft is supported")
-        client = get_instance(instance)
-        plugindata: dict[str, Any] = {}
-        if text.strip():
-            plugindata["onlinetext_editor"] = {"text": text, "format": 1, "itemid": 0}
-        if files:
-            path = Path(files[0]).expanduser()
-            if not path.is_file():
-                raise ValueError(f"not a file: {files[0]}")
-            plugindata["files_filemanager"] = client.upload_file(path.name, path.read_bytes())
-        return _save_and_finalize(client, int(assignment_id), plugindata, finalize=False)
+            raise ValueError("only one file at a time is supported")
+        return _save_submission(get_instance(instance), int(assignment_id), text=text if text.strip() else None,
+                                file=_read_upload(files[0]) if files else None)
     except Exception as exc:  # noqa: BLE001
         return _error(exc)
 

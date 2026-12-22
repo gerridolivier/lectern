@@ -1,6 +1,6 @@
 """Selectable toolsets: load only the tools a client actually wants.
 
-The three servers register 103 tools between them (server.py 62,
+The three servers register 104 tools between them (server.py 63,
 extended_server.py 31, niche_server.py 10). Loading all of them costs
 context on every call and makes tool choice worse, so a client can pick
 groups instead:
@@ -10,7 +10,7 @@ groups instead:
     python -m lectern.server --toolsets all
 
 `core` is always included. With no selection, server.py behaves exactly as
-before (its own 62 tools). Every tool belongs to exactly one set; a test
+before (its own 63 tools). Every tool belongs to exactly one set; a test
 fails if a new tool is added without one.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ TOOLSETS: dict[str, tuple[str, ...]] = {
     "assignments": (
         "list_assignments", "list_assignments_detailed", "get_submission_status",
         "get_assignment_rubric", "submit_assignment_text", "submit_assignment_file",
-        "save_assignment_draft", "withdraw_assignment", "submit_workshop_work",
+        "hand_in_assignment", "save_assignment_draft", "withdraw_assignment", "submit_workshop_work",
         "set_journal_entry", "get_contribution_status", "get_submissions_overview",
         "get_workshop_status",
     ),

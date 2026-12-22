@@ -10,18 +10,18 @@ def _client():
 
 def test_text_submit(monkeypatch):
     seen = {}
-    def fake(aid, text, finalize, instance):
-        seen.update(aid=aid, text=text, finalize=finalize, instance=instance)
+    def fake(aid, text, finalize, instance, accept_statement):
+        seen.update(aid=aid, text=text, finalize=finalize, instance=instance, accept=accept_statement)
         return {"status": "submitted", "submission_id": 4, "warnings": []}
     monkeypatch.setattr(web.svc, "submit_assignment_text", fake)
-    r = _client().post("/api/assignments/12/submit?instance=school", json={"text": "hi", "finalize": False})
+    r = _client().post("/api/assignments/12/submit?instance=school", json={"text": "hi"})
     assert r.status_code == 200 and r.json()["status"] == "submitted"
-    assert seen == dict(aid=12, text="hi", finalize=False, instance="school")
+    assert seen == dict(aid=12, text="hi", finalize=False, instance="school", accept=False)
 
 
 def test_file_submit_uses_temp_file_and_cleans_up(monkeypatch):
     seen = {}
-    def fake(aid, path, filename, finalize, instance):
+    def fake(aid, path, filename, finalize, instance, accept_statement):
         from pathlib import Path
         seen.update(aid=aid, path=path, filename=filename, data=Path(path).read_bytes(), finalize=finalize)
         return {"status": "draft", "submission_id": 5, "warnings": []}

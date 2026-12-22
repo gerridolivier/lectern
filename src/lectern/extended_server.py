@@ -95,8 +95,8 @@ def get_group_members(group_id: int, instance: str = DEFAULT_INSTANCE) -> list[d
 
 @mcp.tool()
 def save_assignment_draft(assignment_id: int, text: str = "", files: Optional[list[str]] = None, instance: str = DEFAULT_INSTANCE) -> dict[str, Any]:
-    """Save a DRAFT for your own assignment (replaces an earlier draft) without submitting.
-    files: at most one existing local path. WRITES; only on an explicit request."""
+    """Save a DRAFT for your own assignment without handing it in. Text replaces the earlier
+    typed answer. files: at most one existing local path. WRITES; only on an explicit request."""
     return moodle_service.save_assignment_draft(assignment_id=assignment_id, text=text, files=files, instance=instance)
 
 
