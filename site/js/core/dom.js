@@ -12,7 +12,7 @@ export function route(href) {
   if (!moodleName || !href.startsWith("#/")) return href;
   const [path, query = ""] = href.split("?", 2);
   const params = new URLSearchParams(query);
-  params.set("m", moodleName);
+  if (!params.has("m")) params.set("m", moodleName);
   return `${path}?${params}`;
 }
 

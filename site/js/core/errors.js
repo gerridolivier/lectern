@@ -16,7 +16,8 @@ const SENTENCES = {
   network: "Couldn't reach your Moodle. Check your connection. If it keeps happening, your Moodle may block access from websites.",
   timeout: "Your Moodle took too long to answer. Try again in a moment.",
   badresponse: "Your Moodle sent something Lectern couldn't read. Try again in a moment.",
-  blocked: "Lectern refused a request that isn't on its read-only list.",
+  blocked: "Lectern refused a request that isn't on its list.",
+  unsure: "Lectern couldn't tell whether that reached Moodle. Check in Moodle before trying again.",
   badfile: "That file isn't stored on your Moodle, so Lectern won't open it.",
   toolarge: "That file is too large to open here. Open it in Moodle instead.",
   invalidtoken: "Your Moodle sign-in has expired. Sign in again.",
@@ -38,6 +39,14 @@ const SENTENCES = {
   invalidrecord: "That item no longer exists on this Moodle.",
   invalidcourseid: "That course no longer exists on this Moodle.",
   invalidparameter: "Moodle rejected the request.",
+  disabled: "Your university has turned that off on this Moodle.",
+  cannotsubscribe: "This forum doesn't let you choose. Everyone gets its notifications, or nobody does.",
+  nopostforum: "You can't post in this forum.",
+  cannotcreatediscussion: "You can't start a discussion in this forum.",
+  notopenyet: "That isn't open yet.",
+  expired: "That is closed.",
+  cannotmanualctrack: "Moodle marks this one as done by itself.",
+  completionnotenabled: "This course doesn't track what you've done.",
 };
 
 export function explain(error) {

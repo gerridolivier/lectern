@@ -289,8 +289,8 @@ Verified on School (Moodle 4.5.8+, 449 functions enabled):
 ## The website (in development)
 
 [`site/`](site/README.md) is a version of the dashboard that runs entirely in
-the browser: no install, and no server that sees your sign-in. It is read-only
-for now. To try it on your own computer:
+the browser: no install, and no server that sees your sign-in. It changes
+something in Moodle only when you click a button that says so. To try it on your own computer:
 
 ```bash
 node tests_js/site/serve.mjs

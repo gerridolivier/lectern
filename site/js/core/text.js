@@ -21,6 +21,12 @@ export function plain(value) {
     .trim();
 }
 
+// What the student typed, as HTML that shows exactly that.
+export const textToHtml = (text) => String(text)
+  .replace(/\r\n?/g, "\n")
+  .replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+  .split(/\n{2,}/).filter((part) => part.trim()).map((part) => `<p>${part.trim().replaceAll("\n", "<br>")}</p>`).join("");
+
 export function positiveInt(value) {
   const text = String(value ?? "");
   if (!/^[1-9][0-9]{0,14}$/.test(text)) return null;

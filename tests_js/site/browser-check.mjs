@@ -36,6 +36,17 @@ const LONG = "A very long course name about introductory mechanics thermodynamic
 const wide = "<table><tr>" + "<td>Wide_unbreakable_cell_content</td>".repeat(12) + "</tr></table>";
 
 const answers = {
+  ...Object.fromEntries(["core_course_set_favourite_courses", "core_message_mark_all_notifications_as_read", "core_message_mark_all_conversation_messages_as_read", "core_user_update_user_preferences"].map((name) => [name, () => null])),
+  core_completion_update_activity_completion_status_manually: () => ({ status: true, warnings: [] }),
+  mod_choice_submit_choice_response: () => ({ answers: [], warnings: [] }),
+  mod_forum_add_discussion_post: () => ({ postid: 9003, warnings: [] }),
+  mod_forum_add_discussion: () => ({ discussionid: 801, warnings: [] }),
+  mod_forum_set_subscription_state: () => ({ userstate: { subscribed: false } }),
+  core_message_send_messages_to_conversation: () => [{ id: 3 }],
+  core_message_get_conversations: () => ({ conversations: [{ id: 44, name: "", unreadcount: 2, members: [{ id: 8, fullname: "Alex <img src=x onerror=window.pwned=1>" }], messages: [{ text: HOSTILE, timecreated: now }] }] }),
+  core_message_get_conversation_messages: () => ({ members: [{ id: 8, fullname: "Alex" }], messages: [{ id: 1, useridfrom: 8, text: HOSTILE, timecreated: now - 60 }, { id: 2, useridfrom: 7, text: "<p>Hi</p>", timecreated: now }] }),
+  core_user_get_user_preferences: () => ({ preferences: [{ name: "message_provider_x", value: "email" }, { name: "htmleditor", value: "" }] }),
+  core_calendar_get_calendar_export_token: () => ({ token: "calendarsecret" }),
   core_webservice_get_site_info: () => ({ userid: 7, siteurl: BASE, sitename: "Example College", fullname: "Sam Rivera" }),
   core_enrol_get_users_courses: () => [
     { id: 101, category: 1, shortname: "PHYS101", fullname: "Physics 101 &amp; Lab", visible: 1, isfavourite: true, lastaccess: now },
@@ -58,9 +69,9 @@ const answers = {
   core_completion_get_activities_completion_status: () => ({ statuses: [{ cmid: 11, state: 1, tracking: 1 }, { cmid: 13, state: 0, tracking: 1 }], warnings: [] }),
   core_calendar_get_action_events_by_timesort: () => ({ events: [{ id: 5, name: "Quiz 9 opens", modulename: "quiz", timesort: now + 3 * DAY, url: BASE + "/mod/quiz/view.php?id=99", course: { id: 101, fullname: "Physics 101" } }] }),
   mod_page_get_pages_by_courses: () => ({ pages: [{ id: 3, content: HOSTILE }], warnings: [] }),
-  mod_choice_get_choices_by_courses: () => ({ choices: [{ id: 4, intro: HOSTILE, timeclose: now + DAY }], warnings: [] }),
+  mod_choice_get_choices_by_courses: () => ({ choices: [{ id: 4, intro: HOSTILE, timeclose: now + DAY, showresults: 3, allowupdate: true, publish: true }], warnings: [] }),
   mod_choice_get_choice_options: () => ({ options: [{ id: 1, text: "Monday <img src=x onerror=window.pwned=1>", countanswers: 3, checked: true }, { id: 2, text: "Tuesday", countanswers: 1 }], warnings: [] }),
-  mod_forum_get_discussion_posts: () => ({ forumid: 701, posts: [{ id: 9001, subject: "Welcome", parentid: null, author: { fullname: "Dr Lee" }, timecreated: now - DAY, message: HOSTILE },
+  mod_forum_get_discussion_posts: () => ({ forumid: 701, posts: [{ id: 9001, subject: "Welcome", parentid: null, capabilities: { reply: true }, author: { fullname: "Dr Lee" }, timecreated: now - DAY, message: HOSTILE },
     { id: 9002, subject: "Re: Welcome", parentid: 9001, author: { fullname: "Sam Rivera" }, timecreated: now, message: "<p>Thanks</p>" }], warnings: [] }),
   mod_assign_get_assignments: () => ({ courses: [{ id: 101, assignments: [
     { id: 501, cmid: 21, course: 101, name: "Lab report", duedate: now + 2 * DAY, cutoffdate: now + 4 * DAY, grade: 20, intro: HOSTILE, introattachments: [{ filename: "brief.pdf", fileurl: BASE + "/webservice/pluginfile.php/9/slides.pdf", filesize: 300, mimetype: "application/pdf" }] },
@@ -73,7 +84,7 @@ const answers = {
     { id: 2, itemname: "Test 2", itemtype: "manual", graderaw: null, grademax: 10, gradeformatted: "-", gradeishidden: true },
     { id: 3, itemname: null, itemtype: "course", graderaw: 80, grademax: 100, gradeformatted: "80.00" }] }], warnings: [] }),
   core_calendar_get_calendar_events: () => ({ events: [{ id: 1, name: "Lab report is due", description: HOSTILE, timestart: now + DAY, timeduration: 0, courseid: 101, modulename: "assign", eventtype: "due" }], warnings: [] }),
-  mod_forum_get_forums_by_courses: () => [{ id: 701, cmid: 15, course: 101, intro: HOSTILE, type: "news", name: "Announcements" }],
+  mod_forum_get_forums_by_courses: () => [{ id: 701, cmid: 15, course: 101, intro: HOSTILE, type: "news", name: "Announcements", cancreatediscussions: true }],
   mod_forum_get_forum_discussions: () => ({ discussions: [{ id: 9001, discussion: 801, name: "Welcome", message: HOSTILE, userfullname: "Dr Lee", timemodified: now - DAY, created: now - DAY }], warnings: [] }),
   message_popup_get_popup_notifications: () => ({ notifications: [{ id: 1, subject: "New mark", fullmessage: "plain", fullmessagehtml: HOSTILE, timecreated: now, read: false, contexturl: "javascript:window.pwned=1" }], unreadcount: 1 }),
 };
@@ -167,6 +178,69 @@ async function run(name) {
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
   };
 
+  const changes = () => requests.map((r) => [r.body.get("wsfunction") || "", r.body]).filter(([fn]) => /_(add|set|update|submit|mark|send|save|start|process)_/.test(fn));
+
+  // Each click sends its change once, with the right ids.
+  async function acting(page) {
+    const expectChange = async (name, fields, click) => {
+      const before = changes().length;
+      await click();
+      for (let i = 0; i < 60 && changes().length === before; i++) await page.waitForTimeout(50);
+      await settled(page);
+      await page.waitForTimeout(150);
+      const made = changes().slice(before);
+      assert.equal(made.length, 1, `${name}: sent ${made.length} times`);
+      assert.equal(made[0][0], name);
+      for (const [key, value] of Object.entries(fields)) assert.equal(made[0][1].get(key), value, `${name} ${key}`);
+    };
+    await go(page, "#/courses");
+    await expectChange("core_course_set_favourite_courses", { "courses[0][id]": "102", "courses[0][favourite]": "1" },
+      () => page.getByRole("button", { name: `Star ${LONG}` }).click());
+    await page.getByRole("heading", { name: "Starred (2)" }).waitFor();
+    await go(page, "#/course/101?item=13");
+    await expectChange("core_completion_update_activity_completion_status_manually", { cmid: "13", completed: "1" },
+      () => page.getByRole("button", { name: "Mark as done: Reading page" }).dblclick());
+    await page.getByText("2 of 2 activities complete").waitFor();
+    await page.getByRole("button", { name: "Open activity: Pick a slot" }).click();
+    await page.getByRole("radio", { name: /Tuesday/ }).check();
+    await expectChange("mod_choice_submit_choice_response", { choiceid: "4", "responses[0]": "2" }, () => page.getByRole("button", { name: "Change my vote" }).click());
+    await go(page, "#/discussion/801");
+    await page.getByRole("button", { name: "Reply to Dr Lee" }).click();
+    await page.keyboard.type("Thanks <b>");
+    if (shots) await page.screenshot({ path: `${shots}/${name}-reply.png`, fullPage: true });
+    await expectChange("mod_forum_add_discussion_post", { postid: "9001", message: "<p>Thanks &lt;b&gt;</p>" }, () => page.getByRole("button", { name: "Post reply" }).click());
+    await expectChange("mod_forum_set_subscription_state", { discussionid: "801", targetstate: "0" }, () => page.getByRole("button", { name: "Mute", exact: true }).click());
+    await page.getByText("Muted: no more").waitFor();
+    await go(page, "#/forum/701");
+    await page.getByText("Start a discussion").click();
+    await page.getByLabel("Subject").fill("Question");
+    await page.getByLabel("Message").fill("Hello");
+    const add = answers.mod_forum_add_discussion;
+    answers.mod_forum_add_discussion = () => ({ exception: "x", errorcode: "cannotcreatediscussion" });
+    await expectChange("mod_forum_add_discussion", { forumid: "701" }, () => page.getByRole("button", { name: "Post", exact: true }).click());
+    await page.getByText("can't start a discussion").waitFor();
+    assert.equal(await page.getByLabel("Message").inputValue(), "Hello", "a failed post keeps the text");
+    answers.mod_forum_add_discussion = add;
+    await expectChange("mod_forum_add_discussion", { subject: "Question" }, () => page.getByRole("button", { name: "Post", exact: true }).click());
+    await until(page, () => location.hash.startsWith("#/discussion/801"), "the new discussion");
+    await go(page, "#/notifications");
+    await expectChange("core_message_mark_all_notifications_as_read", { useridto: "7" }, () => page.getByRole("button", { name: "Mark all as read" }).click());
+    await go(page, "#/messages/44");
+    await expectChange("core_message_mark_all_conversation_messages_as_read", { conversationid: "44" }, () => page.getByRole("button", { name: "Mark as read" }).click());
+    await page.getByLabel("Message to Alex").fill("Hi");
+    await expectChange("core_message_send_messages_to_conversation", { conversationid: "44", "messages[0][text]": "Hi" }, () => page.getByRole("button", { name: "Send" }).click());
+    await go(page, "#/settings");
+    await page.getByLabel("message_provider_x", { exact: true }).fill("popup");
+    await expectChange("core_user_update_user_preferences", { "preferences[0][type]": "message_provider_x", "preferences[0][value]": "popup" }, () => page.getByRole("button", { name: "Save: message_provider_x" }).click());
+    await page.getByText("didn't keep that change").waitFor();
+    assert.ok(!(await page.content()).includes("calendarsecret"));
+    await page.getByRole("button", { name: "Show my calendar address" }).click();
+    assert.match(await page.getByLabel("Your calendar address").inputValue(), /calendarsecret/);
+    await go(page, "#/account");
+    await page.getByRole("button", { name: "Check the connection" }).click();
+    await page.getByText("Not offered by this Moodle").first().waitFor();
+  }
+
   // Bookmarks, search, previews, activities and a second Moodle.
   async function reading(page) {
     const toggleAll = (open) => page.evaluate((o) => document.querySelectorAll("details.section").forEach((d) => { d.open = o; }), open);
@@ -237,6 +311,13 @@ async function run(name) {
     if (shots) await page.screenshot({ path: `${shots}/${name}-two.png` });
     await go(page, "#/bookmarks");
     await page.getByText("Nothing here yet").waitFor();
+    await go(page, "#/account");
+    await page.getByRole("link", { name: "Show Example College" }).click();
+    await until(page, () => location.hash === "#/today?m=moodle.example.edu", "the other Moodle");
+    await settled(page);
+    await picker.selectOption({ label: "Other College" });
+    await until(page, () => location.hash.includes("learn.example.org"), "the second Moodle");
+    await settled(page);
     await go(page, "#/course/101");
     await picker.selectOption({ label: "Example College" });
     await page.getByRole("link", { name: "Physics 101 & Lab" }).first().waitFor();
@@ -282,7 +363,7 @@ async function run(name) {
   const saved = await stored(page);
   assert.ok(saved.includes(TOKEN) && !saved.includes("neverstored") && !saved.includes("right"));
 
-  const routes = ["today", "courses", "course/101", "course/102", "assignments", "grades", "calendar", "news", "news?course=101", "notifications", "account", "assignment/21", "forums/101", "forum/701", "discussion/801", "search?q=lab", "bookmarks", "calendar?show=assignments"];
+  const routes = ["today", "courses", "course/101", "course/102", "assignments", "grades", "calendar", "news", "news?course=101", "notifications", "account", "assignment/21", "forums/101", "forum/701", "discussion/801", "search?q=lab", "bookmarks", "calendar?show=assignments", "messages", "messages/44", "settings"];
   const sweep = async (page, sizes) => { for (const [width, colorScheme] of sizes) {
     await page.setViewportSize({ width, height: 850 });
     await page.emulateMedia({ colorScheme });
@@ -309,11 +390,14 @@ async function run(name) {
       if (shots) await page.screenshot({ path: `${shots}/${name}-${route.replace(/[/?=]/g, "-")}-${width}-${colorScheme}.png`, fullPage: true });
     }
   } };
-  const beside = await context.newPage();
-  beside.on("pageerror", (error) => problems.push("page error: " + error.message));
-  await beside.goto(site);
-  await Promise.all([sweep(page, [[1200, "light"], [360, "light"]]), sweep(beside, [[1200, "dark"], [360, "dark"]])]);
-  await beside.close();
+  await Promise.all([[1200, "light"], [360, "light"], [1200, "dark"], [360, "dark"]].map(async (size, i) => {
+    if (i === 0) return sweep(page, [size]);
+    const beside = await context.newPage();
+    beside.on("pageerror", (error) => problems.push("page error: " + error.message));
+    await beside.goto(site);
+    await sweep(beside, [size]);
+    await beside.close();
+  }));
   await page.setViewportSize({ width: 1200, height: 850 });
 
   await go(page, "#/course/101");
@@ -332,6 +416,8 @@ async function run(name) {
   for (const hash of ["#/course/abc", "#/course/-1", "#/__proto__", "#/constructor", "#/calendar?month=<img>"]) await go(page, hash);
 
   await reading(page);
+  assert.deepEqual(changes(), [], "opening and reading pages never changes anything");
+  await acting(page);
 
   // Content built to freeze the page, or to keep it busy after leaving.
   const normal = answers.core_course_get_contents;
