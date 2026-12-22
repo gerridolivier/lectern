@@ -19,7 +19,8 @@
 ## Next
 - A hosted, browser-only version of the dashboard: each student's token stays
   in their own browser and Moodle calls go straight from their device. The
-  rewrite plan comes first: [`docs/hosted-site-plan.md`](docs/hosted-site-plan.md).
+  site is built in [`site/`](site/README.md); what's left before launch is in
+  the [plan](docs/hosted-site-plan.md).
 - Automatic browser connection and QR sign-in (shown as "Coming soon").
 - **Version history for course materials.** Track what lecturers post and
   change, so a student can see what's new and what changed since they last
@@ -147,7 +148,7 @@ timemodified.
     Design notes for when we pick it up:
     - Reuse what already exists: `MoodleClient.download_file` and the pypdf
       extraction path in `read_course_file`. No new dependencies — pypdf and
-      pymupdf are already in `pyproject.toml`.
+      pypdfium2 (the `images` extra) are already in `pyproject.toml`.
     - **Needs a persistent text index**, not a per-call fetch. Cache extracted
       text on disk keyed by `fileurl` + the module's `timemodified`, so a file
       is only ever downloaded and parsed once and re-parsed when the lecturer
@@ -200,16 +201,9 @@ Findings worth not rediscovering:
 Not done, deliberately: indexing grade-item names into `search_courses`. It
 blurs "course material" with "my marks" and the above already fixes it.
 
-## Review backlog — tracked as GitHub issues
-Open findings from the July 2026 reviews (rechecked 2026-12-21), label
-`review-backlog`:
-
-- Before wider use: #1 `read_course_file` page cap, #2 deadline truncation,
-  #3 `get_todo` cut-offs and abandoned attempts, #4 stray environment pairs
-  becoming instances.
-- Before any hosted deployment: #5 timezone-naive timestamps.
-- Polish: #6 announcement/post limits, #7 preferences read-back, #8 search
-  snippet anchor, #9 grade-row size, #10 `check_wsfunctions.py` coverage.
+## Review backlog — done
+All ten findings from the July 2026 reviews are fixed (issues #1 to #10). New
+work is tracked as [GitHub issues](https://github.com/gerridolivier/lectern/issues).
 
 Accepted as designed: `get_quiz_results` shows at most 10 name matches and
 says so in its `note` and `matched` count.

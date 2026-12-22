@@ -35,9 +35,9 @@ QR data may contain a credential and needs the same protection as a handoff URL.
 
 ## Open decisions and validation
 
-- Browser-only token storage versus per-student server storage and a secure app
-  session cookie remains undecided. No permanent session is promised; Moodle
-  can expire or revoke a token.
+- The local dashboard stores the token on your computer; the
+  [website](../site/README.md) stores it in your browser only. No permanent
+  session is promised; Moodle can expire or revoke a token.
 - All three methods should feed one validation/persistence path, with clear
   errors and no credential values returned in API responses.
 - Direct sign-in and pasted browser links already share one path in

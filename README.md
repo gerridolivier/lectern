@@ -61,10 +61,13 @@ There are two ways to add a site:
   site.
 - **`.env` fallback:** for developers, `<INSTANCE>_BASE_URL` and
   `<INSTANCE>_TOKEN` pairs in `.env` are auto-loaded into the sites
-  list at startup. Pairs set in the process environment instead need
-  a `MOODLE_` prefix (`MOODLE_<INSTANCE>_BASE_URL`), so other programs'
-  tokens are never mistaken for a Moodle site. This is the legacy path; new users should use
-  `/setup`.
+  list at startup. This is the legacy path; new users should use `/setup`.
+
+  **Setting them anywhere else needs a `MOODLE_` prefix.** In the process
+  environment, such as an MCP client's `env` block, the names are
+  `MOODLE_<INSTANCE>_BASE_URL` and `MOODLE_<INSTANCE>_TOKEN`. Pairs without
+  the prefix are ignored, so other programs' tokens are never mistaken for a
+  Moodle site.
 
 ## Setup
 
@@ -75,6 +78,9 @@ There are two ways to add a site:
    python3 -m venv .venv && source .venv/bin/activate
    pip install -e ".[web]"
    ```
+
+   Use `".[web,images]"` instead if you want `read_course_file_as_images`,
+   which shows PDF pages to the model as pictures.
 
 2. [Start the local dashboard](#start-the-local-dashboard). If no sites are
    configured, it redirects to `/setup`.
@@ -142,13 +148,13 @@ toolset name stops the server with the list of valid names. The groups live in
 
 The server ships a short `instructions` block (`INSTRUCTIONS` in
 `server.py`), which MCP hosts surface to the model once per session. Without
-it the model sees 22-odd function signatures and no map of how Moodle
+it the model sees dozens of function signatures and no map of how Moodle
 organises things, so a question like *"what are my tutorial test scores?"*
 becomes a guess. The block is a routing table keyed on user intent — any mark
 goes to `get_grades`, "what must I do" to `get_todo`, "where is X explained"
 to `search_courses` — plus the site facts that otherwise cause wasted calls.
 
-Two findings behind it, both verified live:
+Three findings behind it, all verified live:
 
 - **Most marks are not activities.** Tutorial tests, tuts and practicals are
   usually `itemtype: "manual"` — columns the lecturer types into the
@@ -179,6 +185,8 @@ Set `LECTERN_WEB_PORT` before running it to use another port.
 
 It binds to localhost only and has no login, so don't expose it. `/api/*` mirrors the tools (`/api/todo`, `/api/grades`, `/api/courses/{id}/contents`, `/api/quizzes/results?quiz=...`, `/api/preferences`, ...), and every route takes `?instance=`. Errors come back as `{"error": "..."}` with a 4xx. Course files go through `/api/files/proxy?file_url=...`, which downloads server-side, so the token never reaches the browser. PDFs open inline; everything else downloads.
 
+**Today** lists what's outstanding. Assignments past their cut-off date and closed quizzes appear under "No longer accepted" instead of "Overdue". If one source fails to load, the rest still shows, with a note about what is missing.
+
 If no sites are configured, the dashboard opens `/setup`. Enter your Moodle site URL to connect, then switch between connected sites using the dashboard dropdown.
 
 **Site settings** lists the Moodle connections. **Sign out** disconnects one
@@ -200,25 +208,27 @@ Storage shape: `lectern-web:bookmarks:v1:<instance>` contains a JSON array of `{
 
 ## Tools
 
-Timestamps come back as `{epoch, iso, relative}` (e.g. `relative: "in 7 hours"`) so deadlines don't need date arithmetic. HTML fields (announcements, forum posts, descriptions) are flattened to plain text. Anything taking a `course_id` also accepts part of a course code or name (e.g. `"CS101"`); an ambiguous match lists the candidates.
+These are the most used tools. For all 103, see `src/lectern/toolsets.py`.
+
+Timestamps come back as `{epoch, iso, relative}` (e.g. `relative: "in 7 hours"`), and `iso` includes the UTC offset, so deadlines don't need date arithmetic. HTML fields (announcements, forum posts, descriptions) are flattened to plain text. Anything taking a `course_id` also accepts part of a course code or name (e.g. `"CS101"`); an ambiguous match lists the candidates.
 
 - `list_instances()`
 - `list_courses(instance="default")`
 - `get_course_contents(course_id, instance="default")` — includes per-module `files` (filename/fileurl/mimetype)
-- `read_course_file(file_url, instance="default")` — downloads a file from `get_course_contents` and extracts text (PDF via pypdf, or plain text decode)
-- `read_course_file_as_images(file_url, instance="default", start_page=1, max_pages=8)` — renders PDF pages as PNG images (via pymupdf), so the model reads layout/formulas/diagrams natively instead of lossy text extraction; capped per call, paginate with `start_page` for longer docs
+- `read_course_file(file_url, start_page=1, max_pages=20, instance="default")` — downloads a file from `get_course_contents` and extracts text (PDF via pypdf, or plain text decode). Long PDFs come back in parts, at most 30 pages or about 60,000 characters per call, ending with the next `start_page`. Files over 200 MB are refused
+- `read_course_file_as_images(file_url, instance="default", start_page=1, max_pages=8)` — renders PDF pages as PNG images (via pypdfium2, from the `images` extra), so the model reads layout/formulas/diagrams natively instead of lossy text extraction; capped per call, paginate with `start_page` for longer docs
 - `search_courses(query, course=None, limit=25, instance="default")` — keyword search across activity/resource names, section headings, descriptions, assignment briefs and filenames. Client-side, because Moodle's own global search is often disabled. Searches titles/descriptions, **not** inside PDFs (see ROADMAP item 10 for the planned `deep=True`).
 - `list_quizzes(course_id=None, include_grades=False, instance="default")` — quizzes with open/close dates and your attempt state. `include_grades=True` also reads the mark scored on each finished attempt (one extra call per attempt, hence opt-in). It lists every attempt unranked and does *not* say which one the gradebook awards — for marks, prefer `get_grades`.
 - `get_quiz_results(quiz, course_id=None, include_questions=True, instance="default")` — opens a quiz's attempt review for the per-question right/wrong breakdown, and reports each finished attempt separately. `get_grades` already recovers review-only marks, so reach for this for the detail, not for the mark. `quiz` takes an id or a name fragment.
 - `get_course_progress(course_id, instance="default")` — activity completion for a course. The completion API returns no activity names (only `cmid`/`modname`), so names are joined in from the cached course contents; `completed` uses Moodle's own `isoverallcomplete` rather than a truthy state, which would count "complete, failed" as done.
-- `get_todo(days_ahead=14, include_overdue_days=14, instance="default")` — **start here for "what's due"**: assignments not yet submitted and quizzes not yet attempted, most urgent first, with already-handed-in work filtered out. Overdue-but-unsubmitted items are flagged.
+- `get_todo(days_ahead=14, include_overdue_days=14, instance="default")` — **start here for "what's due"**: assignments not yet submitted and quizzes not yet attempted, most urgent first, with already-handed-in work filtered out. Overdue-but-unsubmitted items are flagged `overdue`; work that can no longer be handed in is flagged `closed` instead. Older assignments stay listed while their cut-off date is ahead, and personal extensions count.
 - `list_assignments(course_id=None, instance="default")` — every assignment regardless of submission state
 - `get_grades(course_id=None, graded_only=False, check_quizzes=True, instance="default")` — **every mark, and the right tool for any "what did I get for X" question.** The gradebook holds far more than assignments and quizzes: most items are columns the lecturer types in by hand (tutorial tests, tuts, practicals, semester marks), which no other tool can see. Rows carry the course name. Any quiz missing a gradebook mark is chased into its attempt review (`check_quizzes`, on by default, ~2s); recovered marks carry `grade_source`. Anything still missing carries `grade_status` — never "not marked yet" unless the data says so. `graded_only=True` keeps only marked items, recovered ones included.
-- `get_upcoming_deadlines(days_ahead=14, instance="default")`
+- `get_upcoming_deadlines(days_ahead=14, instance="default")` — every calendar deadline in the window, however many there are
 - `list_forums(course_id, instance="default")`
 - `get_forum_discussions(forum_id, instance="default")`
-- `get_discussion_posts(discussion_id, instance="default")`
-- `get_announcements(course_id, instance="default")`
+- `get_discussion_posts(discussion_id, limit=20, instance="default")` — newest first
+- `get_announcements(course_id, limit=20, instance="default")` — newest first
 - `get_notifications(limit=20, instance="default")` — recent Moodle notifications
 
 ### Settings / write tools
@@ -226,13 +236,18 @@ Timestamps come back as `{epoch, iso, relative}` (e.g. `relative: "in 7 hours"`)
 - `get_user_preferences(instance="default")` — read current preference keys/values
 - `update_user_preferences(preferences, instance="default")` — set preferences,
   e.g. `[{"name": "message_provider_mod_forum_posts_enabled", "value": "popup"}]`
-  to stop emailing forum notifications. Verified working end-to-end.
+  to stop emailing forum notifications. Verified working end-to-end. Returns
+  `applied`, `unchanged` (it already had that value) and `rejected`.
 - `mute_forum_discussion(discussion_id, forum_id, instance="default")` /
   `unmute_forum_discussion(...)` — the per-thread notification bell: stop (or
   resume) getting notified about new posts and replies in one discussion.
   Chain it off `get_forum_discussions`, which returns both ids. Verified
   working end-to-end. Force-subscribed forums (usually Announcements) raise
   `cannotsubscribe`; use `update_user_preferences` to quiet forums globally.
+- `submit_assignment_text(...)` / `submit_assignment_file(...)` — **not working
+  yet:** they call Moodle functions that don't exist, so Moodle refuses them.
+  Hand in through Moodle itself for now.
+
 Moodle's *messaging* mute (`core_message_mute_conversations`) is not wrapped
 because some sites disable messaging — when that's the case, every call
 returns `[disabled] Messaging is disabled on this site`. Forum thread muting
@@ -259,6 +274,9 @@ your token's service, **and** the plugin's own settings allow it. To check:
 ```
 python scripts/check_wsfunctions.py [instance ...]
 ```
+
+It compares every Moodle function Lectern uses (read from the source code)
+with what your token may call, and lists the ones that are missing.
 
 Verified on School (Moodle 4.5.8+, 449 functions enabled):
 

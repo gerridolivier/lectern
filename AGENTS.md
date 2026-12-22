@@ -12,6 +12,11 @@ dashboard (`lectern-web`) that work with any Moodle site which enables mobile
 web services. Everything uses the student's own web-service token; there is
 no Moodle login bypass.
 
+`site/` is a separate, browser-only version of the dashboard. It shares no code
+with the Python side, and its rules are in [`site/README.md`](site/README.md).
+Read that before changing anything there. The rest of this file is about
+`src/lectern/`, though the Moodle facts apply to both.
+
 Notes below say "the tested sites" for facts verified live against two
 university Moodle 4.5 sites (called `school` and `college` in tests and
 examples). Other sites may be configured differently; re-verify before
@@ -32,6 +37,10 @@ is pasted as text. See [the sign-in options](docs/sign-in-options.md).
   saving to the site store with mode 0600. Verified connections take
   precedence over `.env` for the same instance and take effect immediately.
   The `.env` path (developers) still requires restarting clients.
+- Only `.env` may use bare `<NAME>_BASE_URL` / `<NAME>_TOKEN` pairs. In the
+  process environment they need a `MOODLE_` prefix, because an unrelated pair
+  (`GITLAB_…`) would otherwise have its secret sent as a Moodle token. Don't
+  widen `instances._discover`.
 - The handoff URL contains a credential even though it is Base64; never put a
   real handoff in logs, docs, tests, or issues.
 - A future expiry date on Moodle's Security keys page does not prove the
@@ -69,6 +78,7 @@ introduce tests that hit the network or read the developer's own config.
 - `src/lectern/toolsets.py` — the toolset groups. **Every new MCP tool
   must be added to exactly one set**; `tests/test_toolsets.py` enforces it.
 - `tests/` — pytest, mirrors `src/`.
+- `site/` — the browser-only website; its tests are in `tests_js/site/`.
 - `docs/` — design notes.
 - `scripts/` — one-off CLI helpers (token bootstrap, etc.).
 
@@ -926,8 +936,7 @@ have to know the internal `q<slot>` convention.
 ### Per-attempt quiz tools (added 2026-10-12)
 
 Four Moodle wsfunctions are now wrapped as MCP tools in `server.py`, all
-verified enabled on school + college (Moodle 4.5.8) and listed in
-`scripts/check_wsfunctions.py`:
+verified enabled on school + college (Moodle 4.5.8):
 
 | Tool | wsfunction |
 |---|---|
@@ -1090,7 +1099,6 @@ shield first.
 ### Tests
 
 `tests/test_write_actions_web.py` covers every new route with mock-no-
-network (service functions monkeypatched). Total: 376 tests passing
-(was 179 before this prompt; +15 from `test_write_actions_web.py`).
+network (service functions monkeypatched).
 The mock-no-network convention is the same as `tests/test_submit.py`
 and `tests/test_web_submit.py` — no real Moodle calls in CI.
