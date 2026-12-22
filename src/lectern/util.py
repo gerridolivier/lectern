@@ -67,7 +67,7 @@ def fmt_time(epoch: Any) -> dict[str, Any] | None:
     epoch = int(epoch)
     return {
         "epoch": epoch,
-        "iso": datetime.fromtimestamp(epoch).isoformat(timespec="minutes"),
+        "iso": datetime.fromtimestamp(epoch).astimezone().isoformat(timespec="minutes"),
         "relative": _relative(epoch - int(time.time())),
     }
 

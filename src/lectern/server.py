@@ -225,8 +225,8 @@ def update_user_preferences(preferences: list[dict[str, str]], instance: str = D
     values — preference names follow Moodle's internal notification-provider
     naming (e.g. 'message_provider_mod_forum_posts_enabled').
 
-    Returns 'applied' (confirmed written) and 'rejected' (silently dropped by
-    Moodle) — always check 'rejected' before telling the user it worked."""
+    Returns 'applied' (confirmed written), 'unchanged' (already had that value)
+    and 'rejected' (silently dropped by Moodle) — always check 'rejected' before telling the user it worked."""
     return moodle_service.update_user_preferences(preferences=preferences, instance=instance)
 
 
@@ -242,11 +242,26 @@ def get_course_contents(course_id: Any, instance: str = DEFAULT_INSTANCE) -> lis
     return moodle_service.get_course_contents(course_id=course_id, instance=instance)
 
 
+MAX_TEXT_PAGES = 30
+MAX_TEXT_CHARS = 60_000
+
+
+def _capped(text: str, hint: str) -> str:
+    if len(text) <= MAX_TEXT_CHARS:
+        return text
+    return f"{text[:MAX_TEXT_CHARS]}\n\n[Truncated at {MAX_TEXT_CHARS} characters. {hint}]"
+
+
 @mcp.tool()
-def read_course_file(file_url: str, instance: str = DEFAULT_INSTANCE) -> str:
+def read_course_file(
+    file_url: str, start_page: int = 1, max_pages: int = 20, instance: str = DEFAULT_INSTANCE
+) -> str:
     """Download and read the text content of a course file (PDF or plain text),
     e.g. a tutorial sheet or lecture note. Get the file_url from get_course_contents'
     'files' field on a module.
+
+    Long PDFs come back in parts: start_page is 1-indexed, at most 30 pages per
+    call. The text ends with a note naming the next start_page when there is more.
 
     Note: PDFs come back as plain extracted text (via pypdf), which loses
     layout/formulas/diagrams. For math-heavy or diagram-heavy files, use
@@ -260,11 +275,26 @@ def read_course_file(file_url: str, instance: str = DEFAULT_INSTANCE) -> str:
         import io
 
         reader = PdfReader(io.BytesIO(content))
-        pages = [page.extract_text() or "" for page in reader.pages]
-        return "\n\n".join(f"[Page {i + 1}]\n{text}" for i, text in enumerate(pages))
+        total = len(reader.pages)
+        first = max(start_page, 1) - 1
+        if total and first >= total:
+            return f"[This file has {total} pages; there is no page {start_page}.]"
+        last = min(first + min(max(max_pages, 1), MAX_TEXT_PAGES), total)
+        parts: list[str] = []
+        size = 0
+        for i in range(first, last):
+            part = f"[Page {i + 1}]\n{reader.pages[i].extract_text() or ''}"
+            if parts and size + len(part) > MAX_TEXT_CHARS:
+                last = i
+                break
+            size += len(part)
+            parts.append(_capped(part, "The rest of this page is left out; read_course_file_as_images can show it."))
+        if last < total:
+            parts.append(f"[Pages {first + 1}-{last} of {total}. Call again with start_page={last + 1} for more.]")
+        return "\n\n".join(parts)
 
     try:
-        return content.decode("utf-8")
+        return _capped(content.decode("utf-8"), "The rest of this file is left out.")
     except UnicodeDecodeError:
         return f"[Unsupported binary file, {len(content)} bytes, cannot extract text]"
 
@@ -365,8 +395,11 @@ def get_todo(
 
     include_overdue_days also surfaces items whose deadline has already
     passed but which were never submitted (flagged 'overdue'), since those
-    usually matter more than upcoming ones. Items with no due date set are
-    skipped to avoid listing every ungraded activity forever."""
+    usually matter more than upcoming ones. An older assignment still appears
+    while its cut-off date is ahead, because it can still be handed in late.
+    'closed' means it can no longer be handed in; closed items are not counted
+    as overdue. Items with no due date set are skipped to avoid listing every
+    ungraded activity forever."""
     return moodle_service.get_todo(days_ahead=days_ahead, include_overdue_days=include_overdue_days, instance=instance)
 
 
@@ -475,15 +508,21 @@ def get_forum_discussions(forum_id: int, instance: str = DEFAULT_INSTANCE) -> li
 
 
 @mcp.tool()
-def get_discussion_posts(discussion_id: int, instance: str = DEFAULT_INSTANCE) -> list[dict[str, Any]]:
-    """Get all posts in a forum discussion thread, including message text."""
-    return moodle_service.get_discussion_posts(discussion_id=discussion_id, instance=instance)
+def get_discussion_posts(
+    discussion_id: int, limit: int = 20, instance: str = DEFAULT_INSTANCE
+) -> list[dict[str, Any]]:
+    """Get the newest posts in a forum discussion thread, newest first, including
+    message text. Exactly `limit` posts back means there may be older ones,
+    including the opening post: call again with a higher limit."""
+    return moodle_service.get_discussion_posts(discussion_id=discussion_id, limit=limit, instance=instance)
 
 
 @mcp.tool()
-def get_announcements(course_id: int, instance: str = DEFAULT_INSTANCE) -> list[dict[str, Any]]:
-    """Get announcement posts for a course (shortcut for the course's 'news' forum discussions)."""
-    return moodle_service.get_announcements(course_id=course_id, instance=instance)
+def get_announcements(course_id: int, limit: int = 20, instance: str = DEFAULT_INSTANCE) -> list[dict[str, Any]]:
+    """Get a course's newest announcements, newest first (shortcut for the course's
+    'news' forum discussions). Exactly `limit` back means there may be older ones:
+    call again with a higher limit."""
+    return moodle_service.get_announcements(course_id=course_id, limit=limit, instance=instance)
 
 
 @mcp.tool()
