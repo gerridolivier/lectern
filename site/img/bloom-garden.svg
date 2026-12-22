@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="440" viewBox="0 0 600 440" fill="none">
+  <defs>
+    <linearGradient id="ivory" x1="0" y1="-80" x2="10" y2="8" gradientUnits="userSpaceOnUse"><stop stop-color="#fffefa"/><stop offset=".7" stop-color="#f7f7f2"/><stop offset="1" stop-color="#e7e8e3"/></linearGradient>
+    <linearGradient id="pink" x1="-8" y1="-57" x2="8" y2="4" gradientUnits="userSpaceOnUse"><stop stop-color="#f8d9dc"/><stop offset=".55" stop-color="#efb9c1"/><stop offset="1" stop-color="#e4a4b1"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="-63" x2="10" y2="10" gradientUnits="userSpaceOnUse"><stop stop-color="#e1ecf8"/><stop offset=".6" stop-color="#c8dcf1"/><stop offset="1" stop-color="#adc8e4"/></linearGradient>
+    <linearGradient id="purple" x1="0" y1="-65" x2="8" y2="7" gradientUnits="userSpaceOnUse"><stop stop-color="#e8ddf5"/><stop offset=".6" stop-color="#d3c1e9"/><stop offset="1" stop-color="#bba5d3"/></linearGradient>
+    <radialGradient id="gold"><stop stop-color="#f5d886"/><stop offset=".75" stop-color="#ebc365"/><stop offset="1" stop-color="#d9b159"/></radialGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="80" y2="-42" gradientUnits="userSpaceOnUse"><stop stop-color="#75946a"/><stop offset="1" stop-color="#9bb48a"/></linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#7d7a72" flood-opacity=".09"/></filter>
+    <path id="daisy-petal" d="M-10-9C-27-24-29-57-13-68C5-80 19-65 18-46C18-29 9-14 1-6Z"/>
+    <path id="round-petal" d="M-8-4C-27-8-39-32-29-44C-21-54-10-51-3-44C5-57 23-51 27-37C32-19 13-5 2 1Z"/>
+    <g id="daisy" filter="url(#soft)">
+      <g fill="url(#ivory)" stroke="#dee1d7" stroke-width=".75"><use href="#daisy-petal"/><use href="#daisy-petal" transform="rotate(45)"/><use href="#daisy-petal" transform="rotate(90)"/><use href="#daisy-petal" transform="rotate(135)"/><use href="#daisy-petal" transform="rotate(180)"/><use href="#daisy-petal" transform="rotate(225)"/><use href="#daisy-petal" transform="rotate(270)"/><use href="#daisy-petal" transform="rotate(315)"/></g>
+      <ellipse rx="23" ry="18" transform="rotate(-12)" fill="url(#gold)"/>
+      <path d="M-13-5q11-7 23-3M-15 2q14-5 29-1M-8 9q8-3 15-2" stroke="#e1b856" stroke-width="1.4" stroke-linecap="round" opacity=".65"/>
+      <g fill="#d9ac4f" opacity=".55"><circle cx="-9" cy="-2" r="1"/><circle cx="0" cy="-8" r="1"/><circle cx="9" cy="4" r="1"/><circle cx="-2" cy="7" r="1"/><circle cx="14" cy="-5" r="1"/></g>
+    </g>
+    <g id="blossom" filter="url(#soft)">
+      <g fill="url(#pink)" stroke="#e7adb9" stroke-width=".7"><use href="#round-petal"/><use href="#round-petal" transform="rotate(72)"/><use href="#round-petal" transform="rotate(144)"/><use href="#round-petal" transform="rotate(216)"/><use href="#round-petal" transform="rotate(288)"/></g>
+      <g stroke="#fcf0e9" stroke-width="1.1" opacity=".85"><path d="M0 0v-26M0 0l25-8M0 0l16 22M0 0l-17 20M0 0l-25-9"/></g>
+      <circle r="10" fill="#f6e8b1"/><circle r="5.7" fill="#adad6d"/>
+      <g fill="#ead18a"><circle cy="-8" r="1.7"/><circle cx="8" cy="-2" r="1.7"/><circle cx="4" cy="7" r="1.7"/><circle cx="-5" cy="6" r="1.7"/><circle cx="-8" cy="-3" r="1.7"/></g>
+    </g>
+    <g id="blue-flower" filter="url(#soft)"><g fill="url(#blue)" stroke="#b8d0e6" stroke-width=".6"><use href="#daisy-petal" transform="scale(.75)"/><use href="#daisy-petal" transform="rotate(60) scale(.75)"/><use href="#daisy-petal" transform="rotate(120) scale(.75)"/><use href="#daisy-petal" transform="rotate(180) scale(.75)"/><use href="#daisy-petal" transform="rotate(240) scale(.75)"/><use href="#daisy-petal" transform="rotate(300) scale(.75)"/></g><circle r="14" fill="#f1d792"/><circle cx="-4" cy="-3" r="2" fill="#e0c073"/><circle cx="5" cy="2" r="1.6" fill="#e0c073"/></g>
+    <g id="purple-flower" filter="url(#soft)"><g fill="url(#purple)" stroke="#c5b0dd" stroke-width=".7"><use href="#round-petal"/><use href="#round-petal" transform="rotate(60)"/><use href="#round-petal" transform="rotate(120)"/><use href="#round-petal" transform="rotate(180)"/><use href="#round-petal" transform="rotate(240)"/><use href="#round-petal" transform="rotate(300)"/></g><circle r="13" fill="#f6e2a4"/><path d="M-6-3h.1M2-6h.1M6 1h.1M-2 5h.1" stroke="#c9ad62" stroke-width="3" stroke-linecap="round"/></g>
+    <g id="leaf-right"><path d="M0 0C14-35 48-47 80-42C62-11 32 6 0 0Z" fill="url(#leaf)"/><path d="M2-1c23-9 46-22 68-34" stroke="#75966a" stroke-width="1.5" stroke-linecap="round"/></g>
+  </defs>
+
+  <ellipse cx="302" cy="403" rx="195" ry="16" fill="#e9ebdf" opacity=".45"/>
+  <path d="M271 399C274 326 254 270 268 142" stroke="#6f9064" stroke-width="8" stroke-linecap="round"/>
+  <path d="M298 399C324 303 352 239 350 101" stroke="#7f9e70" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M316 398C337 360 392 321 424 263" stroke="#82976c" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M249 401C225 352 191 304 142 261" stroke="#7e8d65" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M270 400C244 376 213 364 184 348" stroke="#8d9e75" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M295 402C344 385 388 381 447 367" stroke="#8da179" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M310 352C340 310 333 290 329 276" stroke="#9a8b78" stroke-width="3" stroke-linecap="round"/>
+  <use href="#leaf-right" transform="translate(271 300) rotate(-10) scale(.9)"/>
+  <use href="#leaf-right" transform="translate(271 348) rotate(209) scale(.82)"/>
+  <use href="#leaf-right" transform="translate(336 238) rotate(-16) scale(.66)"/>
+  <use href="#leaf-right" transform="translate(324 297) rotate(225) scale(.65)"/>
+  <use href="#leaf-right" transform="translate(377 335) rotate(-11) scale(.63)"/>
+  <use href="#leaf-right" transform="translate(231 367) rotate(203) scale(.58)"/>
+  <use href="#leaf-right" transform="translate(208 331) rotate(-18) scale(.58)"/>
+  <use href="#leaf-right" transform="translate(358 386) rotate(13) scale(.6)"/>
+
+  <!-- A small branching cherry blossom, with an off-centre bud. -->
+  <path d="M196 320C171 278 167 227 177 197M166 248l-43-17M170 224l29-18" stroke="#9d8275" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M173 208c-15-12-20-29-9-34 10-5 26 8 22 21-2 6-6 10-13 13Z" fill="#ecc1c7"/>
+  <path d="M173 205c-5-12-5-22-8-28M174 204c7-10 8-14 7-19" stroke="#dba7b4" stroke-width="1.2"/>
+  <path d="M172 207l-3-8 11 2-8 6Z" fill="#92a37b"/>
+  <use href="#blossom" transform="translate(126 235) rotate(-15) scale(.66)"/>
+  <use href="#blossom" transform="translate(198 210) rotate(16) scale(.54)"/>
+
+  <use href="#blue-flower" transform="translate(350 101) rotate(8) scale(.91)"/>
+  <use href="#daisy" transform="translate(268 153) rotate(12) scale(1.06 .93)"/>
+  <use href="#blossom" transform="translate(145 269) rotate(-8) scale(.85)"/>
+  <use href="#purple-flower" transform="translate(425 263) rotate(13) scale(1.03 .96)"/>
+  <use href="#daisy" transform="translate(182 350) rotate(-12) scale(.6 .52)"/>
+  <use href="#blossom" transform="translate(446 367) rotate(-19) scale(.68)"/>
+
+  <!-- A tiny lavender bud and a few loose petals keep the arrangement airy. -->
+  <path d="M329 277c-10-12-13-28-3-30 10-3 21 8 17 17-3 8-8 11-14 13Z" fill="#d5c4e6"/>
+  <path d="M329 274l-3-22" stroke="#bda6d1" stroke-width="1.2"/>
+  <path d="M327 278l-3-9 12 3-9 6Z" fill="#88a076"/>
+  <path d="M90 344c-10-1-17-10-13-17 9-1 18 6 13 17Z" fill="#eed1d8" transform="rotate(24 86 336)"/>
+  <path d="M480 199c3-11 13-14 20-10-1 9-10 16-20 10Z" fill="#ddd3ed"/>
+  <path d="M351 409c6-9 17-10 22-4-5 8-14 11-22 4Z" fill="#f0d4d6"/>
+  <path d="M130 398c5-3 10-3 15-1M476 400c5-3 11-3 17-1" stroke="#c5cfb9" stroke-width="2" stroke-linecap="round"/>
+</svg>

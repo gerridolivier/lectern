@@ -1,0 +1,82 @@
+// Courses and their contents, plus the small helpers the other data files share.
+import { isSignedOutError } from "../core/errors.js";
+import { epoch, plain, withoutTricks } from "../core/text.js";
+
+// Only web addresses survive; anything else from Moodle becomes "".
+export const httpUrl = (value) => (/^https?:\/\//i.test(String(value ?? "")) ? String(value) : "");
+
+// For "Open in Moodle" links: a notification can carry any address, so only
+// the student's own Moodle counts.
+export const moodleUrl = (client, value) => (String(value ?? "").startsWith(client.base + "/") ? String(value) : "");
+
+// Moodle shows "-" where there is nothing to show.
+export function gradeString(value) {
+  const text = plain(value);
+  return text === "-" ? "" : text;
+}
+
+// Soonest first, items without a date last.
+export const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.name.localeCompare(b.name);
+
+// Runs one call per item. An expired sign-in always throws; so does a total
+// failure, unless the caller can still show something useful (tolerant).
+export async function settle(items, call, { tolerant = false } = {}) {
+  const results = await Promise.allSettled(items.map((item) => call(item)));
+  const failed = results.filter((r) => r.status === "rejected");
+  const fatal = failed.find((r) => isSignedOutError(r.reason))
+    ?? (!tolerant && items.length && failed.length === items.length ? failed[0] : null);
+  if (fatal) throw fatal.reason;
+  return results;
+}
+
+export async function listCourses(client) {
+  const courses = await client.call("core_enrol_get_users_courses", { userid: client.userid });
+  return courses
+    .map((c) => ({
+      id: c.id,
+      shortname: plain(c.shortname),
+      name: plain(c.fullname),
+      visible: c.visible !== 0 && c.visible !== false,
+      starred: Boolean(Number(c.isfavourite ?? 0)),
+      lastAccess: epoch(c.lastaccess),
+      url: `${client.base}/course/view.php?id=${c.id}`,
+    }))
+    .sort((a, b) => b.starred - a.starred || (b.lastAccess ?? 0) - (a.lastAccess ?? 0) || a.name.localeCompare(b.name));
+}
+
+const TYPE_NAMES = {
+  assign: "Assignment", book: "Book", chat: "Chat", choice: "Poll", data: "Database",
+  feedback: "Feedback", folder: "Folder", forum: "Forum", glossary: "Glossary",
+  h5pactivity: "Interactive activity", label: "Text", lesson: "Lesson", lti: "External tool",
+  page: "Page", quiz: "Quiz", resource: "File", scorm: "Learning package", survey: "Survey",
+  url: "Link", wiki: "Wiki", workshop: "Workshop",
+};
+
+function toModule(client, m) {
+  return {
+    cmid: m.id,
+    name: plain(m.name),
+    type: String(m.modname ?? ""),
+    typeName: Object.hasOwn(TYPE_NAMES, m.modname) ? TYPE_NAMES[m.modname] : plain(m.modplural) || String(m.modname ?? ""),
+    url: moodleUrl(client, m.url),
+    available: m.uservisible !== false,
+    descriptionHtml: m.description || "",
+    files: (m.contents ?? [])
+      .filter((f) => f.type === "file" && httpUrl(f.fileurl))
+      .map((f) => ({ name: withoutTricks(f.filename), url: f.fileurl, size: Number(f.filesize) || 0, mimetype: f.mimetype || "" })),
+  };
+}
+
+export async function courseContents(client, courseId) {
+  const sections = await client.call("core_course_get_contents", { courseid: courseId });
+  return sections
+    .map((s) => ({
+      hidden: s.uservisible === false,
+      id: s.id,
+      name: plain(s.name),
+      summaryHtml: s.summary || "",
+      modules: (s.modules ?? []).filter((m) => !m.deletioninprogress).map((m) => toModule(client, m)),
+    }))
+    .filter((s) => !(s.hidden && !s.modules.length && !s.summaryHtml))
+    .map(({ hidden, ...section }) => section);
+}

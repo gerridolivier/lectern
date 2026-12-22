@@ -1,0 +1,95 @@
+# Lectern website
+
+A static site. No build step, no runtime dependencies, no server code. The
+student's browser talks straight to their own Moodle. Lectern's host only
+ever serves these files.
+
+## Security rules (do not weaken these)
+
+1. **One door to Moodle.** Only `js/core/` may call `fetch`. Everything else
+   goes through the client from `js/core/moodle.js`, which refuses any Moodle
+   function that isn't on its read-only allow-list.
+2. **The token never goes in a URL**, a log, an error message, the DOM or
+   `console`. It is sent in POST bodies only, to the signed-in Moodle only,
+   and redirects are refused.
+3. **No HTML strings.** Build DOM with `h()` from `js/core/dom.js`. Moodle's
+   own HTML goes through `renderMoodle()` in `js/core/sanitize.js`, which
+   rebuilds it from an allow-list. `innerHTML` and friends are banned and
+   Trusted Types blocks them.
+4. **No third-party anything**: no CDN, fonts, analytics or npm packages in
+   `site/`. No inline scripts or styles, no `style="..."` attributes.
+5. **Files are downloaded, never opened on our origin.** A blob page would
+   run with access to the token.
+6. **Nothing from the address bar is trusted.** Ids are parsed as positive
+   integers. The Moodle address is never prefilled from a link.
+7. **Moodle responses are kept in memory only**, never written to storage.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `js/core/` | Security-critical: address, client, sign-in, storage, DOM, sanitiser |
+| `js/data/` | Pure functions: `(client, options) -> plain objects`. No DOM. |
+| `js/views/` | One file per page: `render(ctx) -> Node`. No Moodle function names. |
+| `js/main.js` | Router, navigation, error display |
+
+## Data contract
+
+All times are epoch **seconds** or `null`. All `...Html` fields are untrusted
+and may only be passed to `renderMoodle()`. All other strings are plain text
+(entities already decoded with `plain()`). Functions that read several
+courses never fail because one course fails: they return what they have plus
+`problems`, a list of plain sentences.
+
+```
+js/data/courses.js
+  listCourses(client) -> [{id, shortname, name, visible, starred, lastAccess, url}]
+     starred first, then by most recent access, then by name
+  courseContents(client, courseId) -> [{id, name, summaryHtml, modules: [Module]}]
+     Module = {cmid, name, type, typeName, url, available, descriptionHtml, files: [File]}
+     File = {name, url, size, mimetype}
+
+js/data/work.js
+  todo(client, {now, days = 60}) -> {items: [Item], problems}
+     Item = {kind: "assignment"|"quiz", cmid, courseId, courseName, name,
+             due, overdue, state: "not_submitted"|"draft"|"not_started"|"in_progress", url}
+     outstanding work only, soonest first, no-date items last
+  assignmentDetails(client) -> {items: [{cmid, courseId, courseName, name, due,
+     state: "not_submitted"|"draft"|"submitted"|"graded"|"unknown",
+     submittedAt, grade, outOf, gradeText, feedbackHtml, url}], problems}
+
+js/data/grades.js
+  grades(client) -> {courses: [{courseId, courseName, items: [GradeItem]}], problems}
+     GradeItem = {name, type, isTotal, grade, outOf, gradeText, percentText,
+                  feedbackHtml, note}
+     note = why there is no mark, as far as Moodle actually says; else ""
+
+js/data/calendar.js
+  events(client, {start, end}) -> [{id, name, start, duration, courseId, courseName, kind, descriptionHtml, url}]
+
+js/data/news.js
+  announcements(client, {courseId = null, perCourse = 10}) -> {items: [{id, courseId, courseName, title, author, time, messageHtml, url}], problems}
+     newest first
+  notifications(client, {limit = 30}) -> [{id, title, bodyHtml, time, read, url}]
+```
+
+## View contract
+
+`export async function render(ctx) -> Node`, plus `export const title`.
+`ctx = {client, site: {id, label, base, fullname}, params: [string], query: URLSearchParams, now}`.
+`params` is the hash path after the page name. Use `positiveInt()` on ids.
+Throw on failure; `main.js` shows the message.
+
+## Run and test
+
+```bash
+node tests_js/site/serve.mjs
+```
+
+serves `site/` on http://127.0.0.1:8820 with the real security headers.
+
+```bash
+node --test tests_js/site/*.test.mjs
+```
+
+Tests never touch the network.

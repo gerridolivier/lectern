@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="290" viewBox="0 0 400 290" fill="none">
+  <defs>
+    <linearGradient id="petal" x1="0" y1="-30" x2="0" y2="5" gradientUnits="userSpaceOnUse"><stop stop-color="#f4d8dc"/><stop offset="1" stop-color="#e8b4bf"/></linearGradient>
+    <path id="p" d="M-4 1C-15-7-18-23-10-27C-5-30-1-26 1-23C8-30 17-25 16-17C16-6 7 0-4 1Z"/>
+    <g id="flower"><g fill="url(#petal)" stroke="#e4b0bc" stroke-width=".4"><use href="#p"/><use href="#p" transform="rotate(72)"/><use href="#p" transform="rotate(144)"/><use href="#p" transform="rotate(216)"/><use href="#p" transform="rotate(288)"/></g><g stroke="#fff4e8" stroke-width=".8"><path d="M0 0v-14M0 0l14-4M0 0l9 12M0 0l-9 12M0 0l-14-4"/></g><circle r="6" fill="#f1e5b0"/><circle r="2.7" fill="#a9ae7e"/></g>
+    <g id="bud"><path d="M0 3c-10-7-12-21-5-24 5-2 7 3 8 5 6-5 10-2 10 4C13-4 6 2 0 3Z" fill="#eac3cd"/><path d="M0 2l-3-19" stroke="#dca8b9" stroke-width=".8"/><path d="M-3 3l-1-5 8 3-7 2Z" fill="#a6b293"/></g>
+  </defs>
+  <path d="M412 116C327 138 271 149 208 166C160 179 115 191 70 210" stroke="#b29b88" stroke-width="5" stroke-linecap="round"/>
+  <path d="M298 141C276 123 249 107 225 79M240 155c-15 23-31 44-53 65M348 129c-2-29-12-50-28-69M178 177c-6-20-19-38-39-49M110 194c-13-10-26-22-36-36" stroke="#baa18e" stroke-width="3" stroke-linecap="round"/>
+  <path d="M298 138c-20 3-35-7-43-21 20-5 34 3 43 21ZM209 167c10 10 14 23 9 37-17-10-21-24-9-37ZM341 129c12-17 26-23 44-20-10 18-24 25-44 20ZM140 189c-22 9-39 5-52-7 18-11 34-9 52 7Z" fill="#c5cdb6"/>
+  <use href="#flower" transform="translate(294 141) rotate(14) scale(1.15)"/>
+  <use href="#flower" transform="translate(228 83) rotate(-8) scale(.83)"/>
+  <use href="#flower" transform="translate(178 177) rotate(11) scale(1.05)"/>
+  <use href="#flower" transform="translate(111 194) rotate(-17) scale(.77)"/>
+  <use href="#flower" transform="translate(349 128) rotate(-17) scale(.71)"/>
+  <use href="#bud" transform="translate(320 64) rotate(-13) scale(.95)"/>
+  <use href="#bud" transform="translate(189 218) rotate(163) scale(.89)"/>
+  <use href="#bud" transform="translate(142 130) rotate(-24) scale(.8)"/>
+  <use href="#bud" transform="translate(75 161) rotate(-34) scale(.8)"/>
+  <path d="M141 253c-8-2-13-9-8-13 8 0 13 5 8 13ZM262 228c4-8 13-10 17-5-4 7-12 9-17 5Z" fill="#efd2d9"/>
+</svg>

@@ -24,6 +24,36 @@ dashboard. It should feel as simple as the Moodle app.
   for advanced users (see "The MCP server" below).
 - No AI features on the website.
 
+## Status
+
+Phases 0 and 1 are built: sign-in and the read-only pages, in
+[`site/`](../site/README.md). [Hosting instructions](deploy-site.md) cover
+Cloudflare and a VPS. Phase 2 (quizzes and assignments) is next.
+
+What Phase 0 found (2026-12-22, two public Moodle demo sites and Moodle's
+own 4.5 source):
+
+- **Sign-in type:** newer Moodles do let a web page read the public config,
+  if the request is sent as `text/plain`. Lectern asks, and only falls back
+  to asking the student when the site refuses.
+- **Files:** `webservice/pluginfile.php` accepts the token in a POST body, so
+  Lectern never puts the token in a URL, where server logs would keep it.
+- **`web+lectern`:** Moodle's source accepts that scheme. Whether browsers
+  hand the link back reliably is untested, so version 1 uses copy and paste.
+- **SSO-only sites** can't be told apart from a wrong password by
+  `token.php`, so the sign-in page offers both ways when it can't tell.
+
+What changed from the plan below:
+
+- **Moodle's HTML (reading pages)** is rebuilt from an allow-list of plain
+  elements instead of shown in a sandboxed frame. Nothing is ever turned back
+  into an HTML string, and Trusted Types blocks any code that tries. Quiz
+  questions need Moodle's own markup and will still use sandboxed frames.
+- **Moodle's data** is kept in memory only, never in browser storage.
+- **Writes are impossible for now:** the client refuses any Moodle function
+  that isn't on a short read-only list.
+- **One Moodle at a time.** Switching means signing out first.
+
 ## What has been verified (2026-12-21)
 
 These checks were run against two production Moodle 4.5 sites, with
@@ -117,6 +147,9 @@ the website's security is mostly about that one string.
   branch protection. A `SECURITY.md` explains how to report a problem.
 
 ## Hosting
+
+The site is plain files, so any host that can send response headers works.
+[Hosting instructions](deploy-site.md) cover Cloudflare and a VPS.
 
 Recommendation: **Cloudflare Pages** (free tier). It can serve a static
 site with custom response headers (`_headers`), which the CSP needs.

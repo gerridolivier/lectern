@@ -1,0 +1,22 @@
+# VPS option 1: Caddy (gets and renews the HTTPS certificate itself).
+# Give Lectern its own (sub)domain. Any other app on the same origin could
+# read students' sign-in tokens.
+lectern.example.com {
+	root * /srv/lectern/site
+	@private path /_headers /README.md
+	respond @private 404
+	file_server
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types lectern-moodle-html"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=()"
+		Cache-Control "no-cache"
+	}
+	# On its own: removing a header would delay all of those above.
+	header -Server
+}

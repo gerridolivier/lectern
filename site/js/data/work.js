@@ -1,0 +1,172 @@
+// Assignments and quizzes: what is still to do, and how each assignment went.
+// Assignments are looked up by instance id (assignid) and quizzes by their
+// instance id; web addresses use the course module id (cmid).
+import { epoch, plain } from "../core/text.js";
+import { byDue, gradeString, listCourses, settle } from "./courses.js";
+
+const DAY = 86400;
+const OVERDUE_LIMIT = 30 * DAY;
+
+const names = (courses) => new Map(courses.map((c) => [c.id, c.name]));
+
+// Moodle reports a course it couldn't read as a warning, not an error.
+function noteWarnings(problems, result, what, courseNames) {
+  for (const w of result.warnings ?? []) {
+    if (w.item === "course") problems.push(`Couldn't load ${what} for ${courseNames.get(w.itemid) || "one of your courses"}.`);
+  }
+}
+
+const flatAssignments = (result) =>
+  (result.courses ?? []).flatMap((c) => (c.assignments ?? []).map((a) => ({ ...a, course: c.id })));
+
+const submissionStatus = (client, assignment) =>
+  client.call("mod_assign_get_submission_status", { assignid: assignment.id });
+
+function readStatus(data) {
+  const last = data.lastattempt ?? {};
+  const submission = last.teamsubmission ?? last.submission ?? {};
+  const status = submission.status || "new";
+  const raw = data.feedback?.grade?.grade;
+  const grade = raw !== null && raw !== undefined && raw !== "" && Number(raw) >= 0 ? Number(raw) : null;
+  // A reopened attempt is waiting for new work, whatever the last mark was.
+  const graded = status !== "reopened" && (last.graded === true || last.gradingstatus === "graded" || grade !== null);
+  const submitted = status === "submitted";
+  return {
+    state: graded ? "graded" : submitted ? "submitted" : status === "draft" ? "draft" : "not_submitted",
+    submittedAt: submitted ? epoch(submission.timemodified) ?? epoch(submission.timecreated) : null,
+    extension: epoch(last.extensionduedate),
+    grade,
+  };
+}
+
+export async function todo(client, { now, days = 60 }) {
+  const courses = await listCourses(client);
+  if (!courses.length) return { items: [], problems: [] };
+  const courseNames = names(courses);
+  const courseids = courses.map((c) => c.id);
+  const horizon = now + days * DAY;
+  const problems = [];
+  const items = [];
+
+  const [assignList, quizList] = await settle(
+    ["mod_assign_get_assignments", "mod_quiz_get_quizzes_by_courses"],
+    (name) => client.call(name, { courseids }),
+  );
+
+  const assignments = [];
+  if (assignList.status === "fulfilled") {
+    noteWarnings(problems, assignList.value, "assignments", courseNames);
+    for (const a of flatAssignments(assignList.value)) {
+      const due = epoch(a.duedate);
+      const cutoff = epoch(a.cutoffdate);
+      // Long-dead work is skipped without asking. Recently closed work is
+      // still checked, because the student may have an extension.
+      const latest = Math.max(due ?? 0, cutoff ?? 0);
+      if (latest && latest < now - OVERDUE_LIMIT) continue;
+      if (due && due > horizon) continue;
+      assignments.push(a);
+    }
+  } else problems.push("Couldn't load your assignments.");
+
+  const quizzes = [];
+  if (quizList.status === "fulfilled") {
+    noteWarnings(problems, quizList.value, "quizzes", courseNames);
+    for (const q of quizList.value.quizzes ?? []) {
+      const open = epoch(q.timeopen);
+      const close = epoch(q.timeclose);
+      if ((open && open > now) || (close && (close <= now || close > horizon))) continue;
+      quizzes.push(q);
+    }
+  } else problems.push("Couldn't load your quizzes.");
+
+  const item = (kind, source, cmid, due, state) => ({
+    kind,
+    cmid,
+    courseId: source.course,
+    courseName: courseNames.get(source.course) || "",
+    name: plain(source.name),
+    due,
+    overdue: due !== null && due < now,
+    state,
+    url: `${client.base}/mod/${kind === "quiz" ? "quiz" : "assign"}/view.php?id=${cmid}`,
+  });
+  const unread = (source) =>
+    problems.push(`Couldn't check ${plain(source.name)} in ${courseNames.get(source.course) || "a course"}, so it is still listed.`);
+
+  const [statuses, attempts] = await Promise.all([
+    settle(assignments, (a) => submissionStatus(client, a), { tolerant: true }),
+    settle(quizzes, (q) => client.call("mod_quiz_get_user_attempts", { quizid: q.id, status: "all" }), { tolerant: true }),
+  ]);
+
+  assignments.forEach((a, i) => {
+    let due = epoch(a.duedate);
+    if (statuses[i].status === "rejected") {
+      unread(a);
+      items.push(item("assignment", a, a.cmid, due, "not_submitted"));
+      return;
+    }
+    const { state, extension } = readStatus(statuses[i].value);
+    if (state === "submitted" || state === "graded") return;
+    if (extension) {
+      if (extension < now) return;
+      due = extension;
+    } else {
+      const cutoff = epoch(a.cutoffdate);
+      if ((cutoff && cutoff < now) || (due && due < now - OVERDUE_LIMIT)) return;
+    }
+    if (due && due > horizon) return;
+    items.push(item("assignment", a, a.cmid, due, state));
+  });
+
+  quizzes.forEach((q, i) => {
+    let state = "not_started";
+    if (attempts[i].status === "rejected") unread(q);
+    else {
+      const taken = attempts[i].value.attempts ?? [];
+      if (taken.some((a) => a.state === "inprogress" || a.state === "overdue")) state = "in_progress";
+      else if (taken.some((a) => a.state === "finished")) return;
+    }
+    items.push(item("quiz", q, q.coursemodule, epoch(q.timeclose), state));
+  });
+
+  return { items: items.sort(byDue), problems };
+}
+
+export async function assignmentDetails(client) {
+  const courses = await listCourses(client);
+  if (!courses.length) return { items: [], problems: [] };
+  const courseNames = names(courses);
+  const problems = [];
+  const list = await client.call("mod_assign_get_assignments", { courseids: courses.map((c) => c.id) });
+  noteWarnings(problems, list, "assignments", courseNames);
+  const assignments = flatAssignments(list);
+  const statuses = await settle(assignments, (a) => submissionStatus(client, a), { tolerant: true });
+
+  const items = assignments.map((a, i) => {
+    const data = statuses[i].status === "fulfilled" ? statuses[i].value : null;
+    const courseName = courseNames.get(a.course) || "";
+    if (!data) problems.push(`Couldn't check ${plain(a.name)} in ${courseName || "a course"}.`);
+    const status = data ? readStatus(data) : { state: "unknown", submittedAt: null, grade: null };
+    const comments = (data?.feedback?.plugins ?? [])
+      .filter((p) => p.type === "comments")
+      .flatMap((p) => p.editorfields ?? [])
+      .map((f) => f.text)
+      .filter(Boolean);
+    return {
+      cmid: a.cmid,
+      courseId: a.course,
+      courseName,
+      name: plain(a.name),
+      due: epoch(a.duedate),
+      state: status.state,
+      submittedAt: status.submittedAt,
+      grade: status.grade,
+      // Zero or a negative number means no points (or a word scale).
+      outOf: Number(a.grade) > 0 ? Number(a.grade) : null,
+      gradeText: gradeString(data?.feedback?.gradefordisplay),
+      feedbackHtml: comments.join("\n"),
+      url: `${client.base}/mod/assign/view.php?id=${a.cmid}`,
+    };
+  });
+  return { items: items.sort(byDue), problems };
+}
