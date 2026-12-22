@@ -7,7 +7,7 @@ import { renderMoodle } from "../core/sanitize.js";
 import { positiveInt } from "../core/text.js";
 import { startAttempt } from "../data/attempt.js";
 import { access, attemptsOf, bestGrade, findQuiz, loadAttempt, review } from "../data/quizzes.js";
-import { sheet } from "./attempt.js";
+import { finishedSaving, sheet } from "./attempt.js";
 import { actionButton, attempt, chip, count, courseLink, fact, facts, markText, moodleLink, page, when } from "./parts.js";
 
 export const title = "Quiz";
@@ -19,13 +19,13 @@ function remember(client, quiz, password) {
   if (!passwords.has(client)) passwords.set(client, new Map());
   passwords.get(client).set(quiz.id, password);
 }
-const passwordField = () => h("input", { type: "password", autocomplete: "off" });
+const passwordField = () => h("input", { type: "password", autocomplete: "new-password" });
 
 const STATES = { inprogress: ["In progress", "info"], overdue: ["Out of time", "warn"], finished: ["Handed in", "good"], abandoned: ["Not handed in", "warn"] };
 const duration = (seconds) => (seconds % 3600 === 0 ? count(seconds / 3600, "hour") : seconds % 60 === 0 ? count(seconds / 60, "minute") : count(seconds, "second"));
 const top = (quiz) => h("p", { class: "actions" }, h("a", { class: "tap", href: "#/quizzes" }, "All quizzes"), courseLink(quiz.courseId, quiz.courseName), moodleLink(quiz.url, quiz.name));
 
-function startCard({ client, go }, quiz, rules, attempts) {
+function startCard({ client, site, go, tell }, quiz, rules, attempts) {
   const left = quiz.maxAttempts ? quiz.maxAttempts - attempts.length : null;
   const password = rules.password ? passwordField() : null;
   const again = attempts.length > 0;
@@ -33,7 +33,9 @@ function startCard({ client, go }, quiz, rules, attempts) {
     if (password && !password.value) throw showable("Type the quiz password first.");
     const id = await startAttempt(client, quiz, password?.value);
     if (password) remember(client, quiz, password.value);
-    go(`#/quiz/${quiz.cmid}/attempt/${id}`);
+    const href = `#/quiz/${quiz.cmid}/attempt/${id}`;
+    tell(h("p", {}, `“${quiz.name}” has started. `, h("a", { href: `${href}?m=${encodeURIComponent(site.name)}` }, "Go to the quiz"), "."));
+    go(href);
   }, { primary: true });
   const warnings = [
     quiz.timeLimit && `The clock starts straight away: you get ${duration(quiz.timeLimit)}, and it keeps running if you close the page.`,
@@ -95,6 +97,7 @@ async function take(ctx, quiz, id) {
         refresh();
       }, { primary: true })));
   }
+  await finishedSaving(ctx.site, id);
   const loaded = await loadAttempt(client, quiz, id, password);
   return page(quiz.name, top(quiz), sheet(ctx, quiz, loaded, { password, ends: rules.ends && rules.ends - ctx.now < 86400 ? rules.ends : null }));
 }

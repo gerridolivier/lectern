@@ -236,6 +236,8 @@ test("hostile text is handled quickly and safely", () => {
   const started = Date.now();
   plain("<".repeat(900000));
   assert.ok(isTangled("<b>".repeat(100000)));
+  assert.ok(isTangled(Array.from({ length: 400 }, (_, i) => `<b a${i}>`).join("") + "<p>x".repeat(1000)));
+  assert.ok(!isTangled("<p><b><i><u>x</u></i></b> y</p>".repeat(20000)));
   assert.ok(isTangled("<b></i>".repeat(50000)));
   assert.ok(Date.now() - started < 2000);
   assert.ok(!isTangled("<div><p>One<p>Two<br></div>".repeat(5000)));
@@ -335,10 +337,10 @@ test("site lookup: known, unknown and mismatched", async () => {
 });
 
 test("text helpers", () => {
-  for (const text of ["", "one", "a <b> & \"c\"\nline two\n\nnext", "1 < 2"]) assert.equal(htmlToText(textToHtml(text)), text);
+  for (const text of ["", "one", "One.  Two.", "if x:\n    y = 1\n\n  z", "a <b> & \"c\"\nline two\n\nnext", "1 < 2"]) assert.equal(htmlToText(textToHtml(text)), text);
   assert.equal(htmlToText('<p dir="ltr" style="text-align: left;">Hi&nbsp;there<br></p>'), "Hi there");
-  for (const html of ["<p><strong>x</strong></p>", '<p><img src="x"></p>', '<p style="color:red">x</p>', "<ul><li>x</li></ul>", "<pre>x</pre>"]) assert.equal(htmlToText(html), null, html);
-  assert.equal(textToHtml("a <b>&\r\nb\n\n\n c "), "<p>a &lt;b&gt;&amp;<br>b</p><p>c</p>");
+  for (const html of ["<p><strong>x</strong></p>", '<p><img src="x"></p>', '<p style="color:red">x</p>', "<ul><li>x</li></ul>", "<pre>x</pre>", "<p>caf&eacute;</p>"]) assert.equal(htmlToText(html), null, html);
+  assert.equal(textToHtml("a <b>&\r\nb\n\n\n c "), "<p>a &lt;b&gt;&amp;<br>b</p><p>&nbsp;c</p>");
   assert.equal(plain("Week 11 &amp; <b>Review</b>&#39;s"), "Week 11 & Review 's");
   assert.equal(plain("evil\u202Efdp.html &#x202e;x"), "evilfdp.html x");
   assert.equal(positiveInt("12"), 12);

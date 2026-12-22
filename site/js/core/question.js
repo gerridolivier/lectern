@@ -16,6 +16,7 @@ const KINDS = new Set(("calculated calculatedmulti calculatedsimple description 
 const NOT_ANSWERS = /^(?::flagged|-(?:submit|finish|tryagain|comment|commentformat|mark|maxmark|minfraction|maxfraction))$/;
 const TEXT_LIKE = new Set(["text", "number"]);
 
+const count = (map, name) => map.set(name, (map.get(name) || 0) + 1);
 const ownId = (value) => (/^[\w:.-]{1,200}$/.test(value || "") ? `m-${value}` : null);
 
 function control(tag, source, attributes = {}) {
@@ -37,6 +38,9 @@ function control(tag, source, attributes = {}) {
 export function renderQuestion({ html, type }, client, { prefix, silent = false }) {
   let sequence = false;
   let files = false;
+  // How many fields of each name Moodle sent, to be sure none went missing.
+  const expected = new Map();
+  let shortened = false;
   const known = (node) => (node.getAttribute("name") || "").startsWith(prefix)
     && !NOT_ANSWERS.test(node.getAttribute("name").slice(prefix.length));
 
@@ -87,7 +91,9 @@ export function renderQuestion({ html, type }, client, { prefix, silent = false 
     if (tag === "select") {
       if (!known(source)) return true;
       const node = control("select", source);
-      for (const from of [...source.querySelectorAll("option")].slice(0, 500)) {
+      const options = [...source.querySelectorAll("option")];
+      if (options.length > 500) shortened = true;
+      for (const from of options.slice(0, 500)) {
         const option = document.createElement("option");
         option.value = from.getAttribute("value") ?? from.textContent;
         option.textContent = plain(from.textContent);
@@ -123,14 +129,30 @@ export function renderQuestion({ html, type }, client, { prefix, silent = false 
 
   const node = renderMoodle(html, client, {
     special: (source, into, walk) => source.namespaceURI === HTML_NS && special(source, into, walk),
-    pick: (body) => body.querySelector(".que .content") ?? body,
+    pick: (body) => {
+      const part = body.querySelector(".que .content") ?? body;
+      for (const field of part.querySelectorAll("input, select, textarea")) {
+        const isButton = /^(submit|button|reset|image)$/i.test(field.getAttribute("type") || "");
+        const noAnswer = field.getAttribute("type") === "radio" && field.getAttribute("value") === "-1";
+        if (known(field) && !isButton && !noAnswer && !field.closest(".history")) count(expected, field.getAttribute("name"));
+      }
+      return part;
+    },
   });
   node.classList.add("question-body");
 
+  // Moodle blanks a field that isn't sent back, so a question with a field
+  // that couldn't be drawn must not be answered here.
+  function missing() {
+    const drawn = new Map();
+    for (const field of node.querySelectorAll("input, select, textarea")) count(drawn, field.name);
+    return [...expected].some(([name, times]) => drawn.get(name) !== times);
+  }
   let reason = null;
   if (!KINDS.has(type)) reason = "This kind of question only works in Moodle.";
   else if (files) reason = "This question can take files, which only works in Moodle.";
-  else if (node.dataset.partial) reason = "This question is too long to show in full.";
+  else if (missing()) reason = "Lectern can't show every part of this question.";
+  else if (node.dataset.partial || shortened) reason = "This question is too long to show in full.";
 
   // An essay arrives as HTML. It is edited as plain text when nothing would
   // be lost, and otherwise left to Moodle.

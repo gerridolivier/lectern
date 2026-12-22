@@ -23,6 +23,8 @@ const MAX_CHARS = 1_000_000;
 const MAX_UNCLOSED = 1500;
 const MAX_SPANNED_CELLS = 20000;
 // These close themselves or each other.
+const FORMATTING = new Set("a b big code em font i nobr s small strike strong tt u".split(" "));
+const MAX_REOPENED = 20000;
 const NOT_NESTING = new Set(("area base br col embed hr img input link meta source track wbr "
   + "p li dt dd td th tr thead tbody tfoot option optgroup colgroup").split(" "));
 // Formulas. Browsers draw MathML themselves. Links, scripts, styles and
@@ -45,13 +47,20 @@ const policy = globalThis.trustedTypes?.createPolicy("lectern-moodle-html", { cr
 export function isTangled(text) {
   const open = new Map();
   let total = 0;
+  // A browser reopens unclosed formatting in every new block, so a hundred
+  // tags before a thousand paragraphs make a hundred thousand.
+  let formatting = 0;
+  let reopened = 0;
   for (const [, close, name] of text.matchAll(/<(\/?)([a-z][a-z0-9]*)/gi)) {
     const tag = name.toLowerCase();
+    reopened += Math.max(0, formatting - 10);
+    if (reopened > MAX_REOPENED) return true;
     if (NOT_NESTING.has(tag)) continue;
     const count = open.get(tag) || 0;
     if (close && !count) continue;
     open.set(tag, close ? count - 1 : count + 1);
     total += close ? -1 : 1;
+    if (FORMATTING.has(tag)) formatting += close ? -1 : 1;
     if (total > MAX_UNCLOSED) return true;
   }
   return false;

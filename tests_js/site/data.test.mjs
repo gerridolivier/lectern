@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { muteDiscussion, reply, savePreference, sendMessage, startDiscussion, vote } from "../../site/js/data/actions.js";
 import { fileProblem, handIn, saveSubmission, submissionForm } from "../../site/js/data/handin.js";
-import { sameAnswer, saveAnswers, startAttempt, submitAttempt } from "../../site/js/data/attempt.js";
+import { changedElsewhere, sameAnswer, saveAnswers, startAttempt, submitAttempt } from "../../site/js/data/attempt.js";
 import { access, attemptsOf, loadAttempt, review } from "../../site/js/data/quizzes.js";
 import { activity, courseProgress } from "../../site/js/data/activity.js";
 import { events, upcoming } from "../../site/js/data/calendar.js";
@@ -378,10 +378,14 @@ test("handing in: files Moodle would silently drop are caught first", () => {
 
 test("handing in: everything is sent again, and the result is checked", async () => {
   const states = (...list) => { let i = 0; return () => list[Math.min(i++, list.length - 1)]; };
-  const make = (after, extra = {}) => {
+  const make = (after, extra = {}, dropText = false) => {
     const before = submitted();
     let saved = false;
-    const client = fake({ mod_assign_get_submission_status: () => (saved ? after : before), mod_assign_save_submission: () => { saved = true; return []; }, ...extra });
+    const client = fake({ mod_assign_get_submission_status: () => (saved ? after : before), mod_assign_save_submission: ({ plugindata }) => {
+      saved = true;
+      if (!dropText) after.lastattempt.submission.plugins[1].editorfields[0].text = plugindata.onlinetext_editor.text;
+      return [];
+    }, ...extra });
     client.uploads = [];
     client.file = async () => new Blob(["old"]);
     client.upload = async (parts) => (client.uploads.push(parts.map((p) => p.name)), { id: 77, names: parts.map((p) => p.name) });
@@ -405,6 +409,8 @@ test("handing in: everything is sent again, and the result is checked", async ()
   await assert.rejects(saveSubmission(make(submitted({ timemodified: 20 })), form, { text: "Hi", keep: form.files, add }), /left out new\.pdf/);
   await assert.rejects(saveSubmission(make(both, { mod_assign_save_submission: [{ message: "The due date has passed" }] }), form, { text: "Hi", keep: form.files }), /due date has passed/);
 
+  await assert.rejects(saveSubmission(make(both, {}, true), form, { text: "Something else", keep: form.files, add }), /copy of your answer/);
+
   const nothing = async (promise, client) => {
     await assert.rejects(promise, { showable: true });
     assert.ok(!client.calls.some(([n]) => n === "mod_assign_save_submission"));
@@ -424,12 +430,18 @@ test("handing in: everything is sent again, and the result is checked", async ()
 
 test("handing in for marking needs the statement and Moodle's confirmation", async () => {
   const form = { ...submissionForm(null, ASSIGNMENT, submitted()), statement: "Mine" };
-  const client = (status) => fake({ mod_assign_submit_for_grading: [], mod_assign_get_submission_status: submitted({ status }) });
+  const client = (status, before = submitted()) => {
+    let sent = false;
+    return fake({ mod_assign_submit_for_grading: () => { sent = true; return []; }, mod_assign_get_submission_status: () => (sent ? submitted({ status }) : before) });
+  };
   const no = client("submitted");
   await assert.rejects(handIn(no, form), { showable: true });
   assert.equal(no.calls.length, 0);
   await handIn(client("submitted"), form, { agreed: true });
   await assert.rejects(handIn(client("draft"), form, { agreed: true }), /didn't confirm/);
+  const newer = client("submitted", submitted({ timemodified: 99 }));
+  await assert.rejects(handIn(newer, form, { agreed: true }), /changed somewhere else/);
+  assert.ok(!newer.calls.some(([name]) => name === "mod_assign_submit_for_grading"));
 });
 
 const QUIZ = { id: 6, inOrder: false, sumMarks: 5, outOf: 10 };
@@ -485,4 +497,14 @@ test("quiz: nothing is sent for a question that couldn't be read, and handing in
   await submitAttempt(client, 1, whole, "pw");
   assert.deepEqual(client.calls[0][1], { attemptid: 1, data: whole[0].fields, finishattempt: true, timeup: false, preflightdata: [{ name: "quizpassword", value: "pw" }] });
   await assert.rejects(submitAttempt(fake({ mod_quiz_process_attempt: { state: "inprogress" } }), 1, whole), { showable: true });
+});
+
+test("quiz: an answer given in another tab is noticed before handing in", async () => {
+  const mine = [field("q9:1_answer", "1")];
+  const newer = [field("q9:1_answer", "2")];
+  const run = (questions, versions) => changedElsewhere(fake({ mod_quiz_get_attempt_summary: { questions } }), 1, new Map([[1, versions]]), undefined, (q) => q.fields);
+  assert.deepEqual(await run([{ slot: 1, html: "x", fields: mine }], [mine]), []);
+  assert.deepEqual(await run([{ slot: 1, html: "x", fields: newer }], [mine]), [1]);
+  assert.deepEqual(await run([{ slot: 1, html: "x", fields: newer }], [mine, newer]), [], "a save that may have arrived is known");
+  assert.deepEqual(await run([], [mine]), [1], "unreadable counts as changed");
 });

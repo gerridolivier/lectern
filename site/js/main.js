@@ -43,6 +43,10 @@ const header = document.getElementById("header");
 let session = null; // {site, client, saved}
 let navigation = 0;
 let flash = null; // a message for the top of the next page
+// Work on the current page that would be lost by leaving it: {unsaved(),
+// leave() -> true to go on, stop()}. See `hold` below.
+let guard = null;
+let leaving = false;
 
 const nameOf = (site) => site.base.replace("https://", "");
 // Pages get everything about a site except the token.
@@ -144,6 +148,30 @@ function showSignIn(notice = "") {
   }));
 }
 
+function letGo() {
+  guard?.work.stop?.();
+  guard = null;
+}
+
+// The address changed. Give unfinished work a chance before anything closes.
+async function navigate() {
+  if (leaving) return; // the newest address is used once that is settled
+  if (guard) {
+    leaving = true;
+    const { work, address } = guard;
+    const on = await work.leave().catch(() => true);
+    leaving = false;
+    if (!on) {
+      history.replaceState(null, "", address);
+      return drawHeader(parseRoute().name);
+    }
+    letGo();
+  }
+  return show();
+}
+
+const notice = (message) => h("div", { class: "page flash" }, h("div", { class: "notice", role: "status" }, message));
+
 async function show() {
   if (!session) return loadSites().length ? begin() : showSignIn();
   const { name, params, query } = parseRoute();
@@ -152,6 +180,7 @@ async function show() {
   if (wanted === null) history.replaceState(null, "", route(location.hash.startsWith("#/") ? location.hash : "#/today"));
 
   const mine = ++navigation;
+  const here = () => mine === navigation;
   const view = ROUTES[name];
   document.title = `${view.title} · Lectern`;
   drawHeader(name);
@@ -162,7 +191,17 @@ async function show() {
   try {
     content = await view.render({
       client: session.client, site: publicSite(session.site), sites: loadSites().map(publicSite), params, query,
-      now: Math.floor(Date.now() / 1000), saved: session.saved, signOut, refresh: () => mine === navigation && show(), go: (hash) => { location.hash = route(hash); },
+      now: Math.floor(Date.now() / 1000), saved: session.saved, signOut, 
+      // A page the student has left can't redraw or move them.
+      refresh: () => { if (here()) { letGo(); show(); } },
+      go: (hash) => { if (here()) location.hash = route(hash); },
+      hold: (work) => { if (here()) guard = { work, address: location.hash }; else work.stop?.(); },
+      // For news about a page the student has already left.
+      tell: (message) => {
+        if (here()) return;
+        if (main.hasAttribute("aria-busy")) flash = message;
+        else main.prepend(notice(message));
+      },
     });
   } catch (error) {
     if (mine !== navigation) return;
@@ -175,7 +214,7 @@ async function show() {
   }
   if (mine !== navigation) return; // the student has moved on
   main.removeAttribute("aria-busy");
-  main.replaceChildren(...[flash && h("div", { class: "page flash" }, h("div", { class: "notice", role: "status" }, flash)), content].filter(Boolean));
+  main.replaceChildren(...[flash && notice(flash), content].filter(Boolean));
   flash = null;
   scrollTo(0, 0);
   const target = content.querySelector("[data-focus]");
@@ -222,13 +261,14 @@ function begin() {
   show();
 }
 
-addEventListener("hashchange", show);
+addEventListener("hashchange", navigate);
+addEventListener("beforeunload", (event) => { if (guard?.work.unsaved()) event.preventDefault(); });
 // "Skip to content" must move focus, not change the page.
 document.querySelector(".skip-link").addEventListener("click", (event) => {
   event.preventDefault();
   main.focus();
 });
-onSiteChange(() => session?.site, () => location.reload());
+onSiteChange(() => session?.site, () => { letGo(); location.reload(); });
 // A page restored by the back button after sign-out must not show old data.
 addEventListener("pageshow", (event) => event.persisted && location.reload());
 begin();

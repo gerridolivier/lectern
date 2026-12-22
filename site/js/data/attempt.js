@@ -4,7 +4,8 @@
 //   receive alone.
 // - Moodle answers "saved" even when it threw the answer away, so every save
 //   is read back and compared.
-// - Handing in sends every question again.
+// - Handing in sends every question again, so it first checks that nothing
+//   was answered in another tab or on another device.
 import { MoodleError, showable } from "../core/errors.js";
 import { epoch, plain } from "../core/text.js";
 import { preflight } from "./quizzes.js";
@@ -56,6 +57,20 @@ export async function saveAnswers(client, attemptId, answers, password, read) {
   }).map((a) => a.slot);
   const times = answers.map((a) => epoch(stored.get(a.slot)?.lastactiontime)).filter(Boolean);
   return { lost, serverTime: times.length ? Math.max(...times) : null };
+}
+
+// The slots whose answer in Moodle isn't one this page knows about. `known`
+// maps each slot to the versions it loaded or sent.
+export async function changedElsewhere(client, attemptId, known, password, read) {
+  client.clear();
+  const { questions = [] } = await client.call("mod_quiz_get_attempt_summary", { attemptid: attemptId, preflightdata: preflight(password) });
+  const stored = new Map(questions.map((q) => [q.slot, q]));
+  return [...known].filter(([slot, versions]) => {
+    const copy = stored.get(slot);
+    if (!copy?.html) return true;
+    const fields = read(copy);
+    return !versions.some((version) => sameAnswer(version, fields));
+  }).map(([slot]) => slot);
 }
 
 // `answers` must hold every question of the attempt.

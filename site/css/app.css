@@ -136,6 +136,8 @@ main { flex: 1; width: 100%; min-width: 0; }
 .handin, .confirm { display: grid; gap: 12px; justify-items: start; }
 .handin > .field, .handin > .rows { width: 100%; }
 .handin p, .confirm p { margin: 0; }
+/* Hides a pasted link without a password manager offering to keep it. */
+.masked:not(:placeholder-shown) { -webkit-text-security: disc; }
 .questions { list-style: none; padding: 0; }
 .question-body { overflow-x: auto; }
 .question-body fieldset { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }

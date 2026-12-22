@@ -44,6 +44,8 @@ const quizServer = {
     this.saved = { 1: {}, 2: {}, 3: { answer: "<p>First thoughts</p>" }, 5: {}, 6: {} };
     this.drop = false;
     this.drag = false;
+    this.deep = false;
+    this.offline = false;
   },
   questions() {
     const seq = (s) => `<input type="hidden" name="q90:${s}_:sequencecheck" value="1">`;
@@ -62,6 +64,7 @@ const quizServer = {
       { slot: 5, page: 1, type: "match", html: wrap(5, `<table><tr><td>Force</td><td><label for="q90:5_sub0">Unit</label><select name="q90:5_sub0" id="q90:5_sub0"><option value="0">Choose...</option><option value="1" ${now2[5].sub0 === "1" ? "selected" : ""}>newton</option></select></td></tr></table>`) },
       { slot: 6, page: 1, type: "multichoice", html: wrap(6, choice(6, 1, "Mass", "checkbox", "choice0") + choice(6, 1, "Speed", "checkbox", "choice1")) },
     ];
+    if (this.deep) list.push({ slot: 7, page: 1, type: "multianswer", html: wrap(7, `<input name="q90:7_sub1_answer" aria-label="Near">${"<span>".repeat(85)}<input name="q90:7_sub2_answer" value="kept">`) });
     if (this.drag) list.push({ slot: 7, page: 1, type: "ddwtos", html: wrap(7, `<p>Drag here</p><input type="hidden" name="q90:7_p1" value="2">`) });
     return list.map((q) => ({ ...q, questionnumber: q.slot === 4 ? "i" : String(q.slot), maxmark: 1, status: "Not yet answered", stateclass: "notyetanswered", flagged: false, lastactiontime: Math.floor(Date.now() / 1000), sequencecheck: 1 }));
   },
@@ -187,6 +190,7 @@ async function run(name, part) {
         state.launch = url;
         return route.fulfill({ status: 200, contentType: "text/html", body: "University sign-in" });
       }
+      if (quizServer.offline) return route.abort();
       if (request.method() !== "POST") problems.push("non-POST to Moodle: " + request.url());
       if (request.url().includes(TOKEN)) problems.push("token in a URL");
       if (url.pathname.endsWith("/service-nologin.php")) {
@@ -363,6 +367,58 @@ async function run(name, part) {
     await saved();
     assert.deepEqual([quizServer.saved[1], quizServer.saved[2]], [{}, { answer: "14" }]);
 
+    // The warning stays until that answer is really saved.
+    quizServer.drop = true;
+    await page.getByLabel("Answer:").fill("16");
+    await page.getByLabel("Answer:").blur(); // leaving the box saves again
+    await page.waitForTimeout(1200);
+    await page.getByText("didn't keep your answer to question 2").waitFor();
+    quizServer.drop = false;
+    await page.getByLabel("Your essay").fill("Two  spaces.\n    indented");
+    await saved("Not everything is saved");
+    await page.waitForTimeout(1200);
+    assert.ok(await page.getByText("didn't keep your answer to question 2.").isVisible());
+    await page.getByLabel("Your essay").fill("a < b\n\nnext");
+
+    // Offline: leaving asks, "no" stays, and "yes" really stops the old page.
+    const asked = [];
+    let answer = false;
+    const onDialog = (dialog) => { asked.push(dialog.message()); return answer ? dialog.accept() : dialog.dismiss(); };
+    page.on("dialog", onDialog);
+    quizServer.offline = true;
+    await page.getByLabel("Answer:").fill("17");
+    await page.getByText("Trying again shortly").waitFor();
+    await page.evaluate(() => { location.hash = "#/bookmarks"; });
+    await until(page, () => location.hash.startsWith("#/quiz/31/attempt/900"), "staying on the attempt");
+    assert.equal(await page.getByLabel("Answer:").inputValue(), "17");
+    // A failed hand-in goes back to saving.
+    await page.getByRole("button", { name: "Finish and hand in" }).click();
+    await page.getByRole("button", { name: "Yes, hand it in" }).click();
+    await page.locator(".confirm-hand-in .form-status:not(:empty)").waitFor();
+    quizServer.offline = false;
+    await page.getByLabel("Answer:").fill("18");
+    await page.waitForTimeout(1200);
+    await saved();
+    assert.equal(quizServer.saved[2].answer, "18");
+    quizServer.offline = true;
+    await page.getByLabel("Answer:").fill("19");
+    await page.waitForTimeout(900);
+    answer = true;
+    await page.evaluate(() => { location.hash = "#/bookmarks"; });
+    await page.getByRole("heading", { name: "Bookmarks" }).waitFor();
+    quizServer.offline = false;
+    assert.equal(asked.length, 2, asked.join());
+    page.off("dialog", onDialog);
+    await go(page, "#/quiz/31/attempt/900");
+
+    // Answered on another device: handing in must not wipe that.
+    quizServer.saved[2] = { answer: "99" };
+    await page.getByRole("button", { name: "Finish and hand in" }).click();
+    await page.getByRole("button", { name: "Yes, hand it in" }).click();
+    await page.getByText("question 2 was changed in another tab").waitFor();
+    assert.equal(changes().filter(([fn]) => fn === "mod_quiz_process_attempt").length, 0);
+    assert.equal(quizServer.saved[2].answer, "99");
+
     // Typed just before leaving, and still there after coming back.
     await page.getByLabel("Answer:").fill("15");
     await go(page, "#/today");
@@ -386,6 +442,15 @@ async function run(name, part) {
     await page.getByText("8 / 10").waitFor();
     assert.equal(await page.locator(".questions input:enabled, .questions select:enabled, .questions textarea:enabled").count(), 0);
     if (shots) await page.screenshot({ path: `${shots}/${name}-review.png`, fullPage: true });
+
+    // A field too deep to draw makes the whole question read-only.
+    quizServer.reset();
+    quizServer.deep = true;
+    quizServer.attempts = [{ id: 900, attempt: 1, state: "inprogress", timestart: now }];
+    await go(page, "#/quiz/31/attempt/900");
+    await page.getByText("can't show every part of this question").waitFor();
+    assert.ok(await page.getByLabel("Near").isDisabled());
+    await go(page, "#/today");
 
     // A question Lectern can't show: never sent, and no handing in from here.
     quizServer.reset();

@@ -116,6 +116,11 @@ js/data/attempt.js
   startAttempt, saveAnswers, submitAttempt
      a question is sent whole or not at all; every save is read back,
      because Moodle says "saved" even when it dropped the answer
+  changedElsewhere: checked before handing in, which sends every question
+
+A page with work that could be lost calls `ctx.hold({unsaved, leave, stop})`.
+The router waits for `leave()` before it closes anything. `ctx.tell()` reports
+on something the student has already left.
 
 js/core/question.js
   renderQuestion({html, type}, client, {prefix}) -> {node, answerable, reason,

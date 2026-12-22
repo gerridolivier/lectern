@@ -69,6 +69,8 @@ export function fileProblem(form, files) {
   return null;
 }
 
+const typed = (submission) => submission.plugins?.find((p) => p.type === "onlinetext")?.editorfields?.find((f) => f.name === "onlinetext")?.text;
+
 async function current(client, assignmentId) {
   client.clear();
   const data = await client.call("mod_assign_get_submission_status", { assignid: assignmentId });
@@ -82,6 +84,13 @@ function refused(warnings) {
   throw showable(reason && !/user id:/i.test(reason) ? `Moodle didn't accept it: ${reason}` : "Moodle didn't accept it. Check the assignment in Moodle.");
 }
 
+async function unchanged(client, form) {
+  const now = await current(client, form.assignmentId);
+  if (epoch(now.timemodified) !== form.version || (now.status || "new") !== form.status) {
+    throw showable("Your submission changed somewhere else since you opened this page. Reload the page first.");
+  }
+}
+
 // `keep` are files already handed in, `add` are new File objects.
 export async function saveSubmission(client, form, { text, keep = [], add = [], agreed = false }) {
   const chosen = [...keep, ...add];
@@ -93,13 +102,7 @@ export async function saveSubmission(client, form, { text, keep = [], add = [], 
   if (form.wordLimit && words.split(/\s+/).length > form.wordLimit) throw showable(`Your answer is over the limit of ${form.wordLimit} words.`);
   if (form.statement && !form.drafts && !agreed) throw showable("Agree to the statement first.");
 
-  const same = async () => {
-    const now = await current(client, form.assignmentId);
-    if (epoch(now.timemodified) !== form.version || (now.status || "new") !== form.status) {
-      throw showable("Your submission changed somewhere else since you opened this page. Reload the page first.");
-    }
-  };
-  await same();
+  await unchanged(client, form);
 
   const plugindata = {};
   if (form.text !== null) plugindata.onlinetext_editor = { text: textToHtml(words), format: 1, itemid: 0 };
@@ -118,7 +121,7 @@ export async function saveSubmission(client, form, { text, keep = [], add = [], 
     const draft = await client.upload(parts);
     plugindata.files_filemanager = draft.id;
     sent = draft.names;
-    await same(); // uploading can take minutes
+    await unchanged(client, form); // uploading can take minutes
   }
   refused(await client.write("mod_assign_save_submission", { assignmentid: form.assignmentId, plugindata }));
 
@@ -130,6 +133,9 @@ export async function saveSubmission(client, form, { text, keep = [], add = [], 
       throw showable(missing.length ? `Moodle left out ${missing.map(withoutTricks).join(", ")}. Check your submission in Moodle.` : "Moodle's list of files isn't what Lectern sent. Check your submission in Moodle.");
     }
   }
+  if (form.text !== null && htmlToText(typed(now)) !== htmlToText(textToHtml(words))) {
+    throw showable("Moodle's copy of your answer isn't what Lectern sent. Check your submission in Moodle.");
+  }
   const expected = form.drafts ? "draft" : "submitted";
   if (now.status !== expected) throw showable("Moodle didn't confirm the save. Check your submission in Moodle.");
 }
@@ -137,6 +143,7 @@ export async function saveSubmission(client, form, { text, keep = [], add = [], 
 // After this the student usually can't change anything.
 export async function handIn(client, form, { agreed = false } = {}) {
   if (form.statement && !agreed) throw showable("Agree to the statement first.");
+  await unchanged(client, form);
   refused(await client.write("mod_assign_submit_for_grading", { assignmentid: form.assignmentId, acceptsubmissionstatement: agreed }));
   if ((await current(client, form.assignmentId)).status !== "submitted") throw showable("Moodle didn't confirm that it was handed in. Check in Moodle.");
 }
