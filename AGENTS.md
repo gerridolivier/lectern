@@ -12,6 +12,10 @@ dashboard (`lectern-web`) that work with any Moodle site which enables mobile
 web services. Everything uses the student's own web-service token; there is
 no Moodle login bypass.
 
+The Python dashboard (`src/lectern/web/`) is **deprecated** in favour of
+`site/`: fix bugs there, but don't add features. The MCP server is not
+deprecated, and still relies on that dashboard's `/setup` page for sign-in.
+
 `site/` is a separate, browser-only version of the dashboard. It shares no code
 with the Python side, and its rules are in [`site/README.md`](site/README.md).
 Read that before changing anything there. The rest of this file is about

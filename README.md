@@ -1,13 +1,13 @@
 # Lectern
 
-A study dashboard and MCP server for Moodle. Lectern reads your courses,
+A study dashboard and MCP server for Moodle, in [three parts](#the-three-parts-of-lectern). Lectern reads your courses,
 content, marks, assignments, deadlines, quizzes, forums and announcements
 through Moodle's official web-services API (the same one the Moodle mobile
 app uses), on any Moodle site that enables mobile web services.
 
 **Lectern is an independent, unofficial project. It is not affiliated with or
 endorsed by Moodle Pty Ltd, Moodle HQ, or any university.** You sign in with
-your own Moodle account; your token is stored on your computer and sent only
+your own Moodle account; your token is stored on your own device and sent only
 to your Moodle site.
 
 > **Moodle behaviour varies from site to site.** Whenever this README or the
@@ -15,6 +15,25 @@ to your Moodle site.
 > features are blocked or disabled, what a student can or cannot do — that
 > comes from the author's own experience on the sites Lectern was tested on.
 > Every Moodle site is configured differently, so yours can, and will, differ.
+
+## The three parts of Lectern
+
+This repository holds three separate things. You only need the one that fits you.
+
+| | What it is | Who it's for | Status | Code |
+|---|---|---|---|---|
+| **[1. The website](#1-the-website)** | The student dashboard. It runs entirely in your browser: nothing to install, and no server that sees your sign-in. | Students | In development, not online yet | [`site/`](site/README.md) (JavaScript) |
+| **[2. The local dashboard](#2-the-local-dashboard-deprecated)** (deprecated) | The older dashboard. You install it and run it on your own computer. | Existing users | **Deprecated.** Still works, but the website replaces it | `src/lectern/web/` (Python) |
+| **[3. The MCP server](#3-the-mcp-server)** | Lets an AI assistant such as Claude read and use your Moodle. It has no pages of its own. | People who use AI tools | Works | `src/lectern/` (Python) |
+
+The local dashboard and the MCP server share their Moodle code and your saved
+sign-ins. The website is separate: it shares no code with them, and you sign in
+to it on its own.
+
+All three need a Moodle site that allows the Moodle mobile app. To try any of
+them without your own account, use the public demo at
+`https://school.moodledemo.net` with the student login shown on its
+[login page](https://school.moodledemo.net/login/index.php).
 
 ## An AI can act as you on Moodle
 
@@ -31,23 +50,106 @@ automated by any student with an AI tool. If you run Lectern:
 
 - You are responsible for everything done with your account. Read what a tool
   will do before you let an assistant call it.
-- Use [toolsets](#choose-which-tools-to-load-toolsets) to load only read
+- Use [toolsets](#choose-which-mcp-tools-to-load-toolsets) to load only read
   tools if you don't want an assistant to be able to write.
 - Follow your institution's rules on academic integrity and acceptable use.
 
-## Start the local dashboard
+## Setup
 
-From the `lectern` repository, run:
+Start by downloading the code:
 
 ```sh
-./.venv/bin/lectern-web
+git clone https://github.com/gerridolivier/lectern
+cd lectern
 ```
 
-Open <http://127.0.0.1:8812/> in your browser. Keep the terminal running
-while you use the dashboard and press **Ctrl+C** to stop it. If you have
-not installed the app yet, follow [Setup](#setup) first.
+### 1. The website
 
-## How it works
+You need [Node.js](https://nodejs.org). There is nothing else to install.
+
+1. Start it:
+
+   ```sh
+   node tests_js/site/serve.mjs
+   ```
+
+2. Open <http://127.0.0.1:8820>, enter your Moodle address and sign in.
+
+Press **Ctrl+C** in the terminal to stop it. Your sign-in stays in that browser
+only. The website changes something in Moodle only when you click a button that
+says so.
+
+More: [how it's built](site/README.md), [the plan](docs/hosted-site-plan.md) and
+[putting it online](docs/deploy-site.md).
+
+### 2. The local dashboard (deprecated)
+
+> **Deprecated:** the [website](#1-the-website) replaces this dashboard, which
+> will be removed once the website covers everything it does. Don't build
+> anything new on it. The MCP server is **not** deprecated, but for now it still
+> uses this dashboard's sign-in page.
+
+You need Python 3.10 or newer.
+
+1. Install it:
+
+   ```sh
+   python3 -m venv .venv
+   .venv/bin/pip install -e ".[web]"
+   ```
+
+2. Start it:
+
+   ```sh
+   .venv/bin/lectern-web
+   ```
+
+3. Open <http://127.0.0.1:8812>. The first time, it takes you to `/setup`. Enter
+   your Moodle address, including the folder if it has one, and select
+   **Continue**. The dashboard checks which sign-in your site offers:
+
+   - **Username and password:** sent only to your Moodle, in exchange for a
+     token. Only the token is saved.
+   - **Browser sign-in:** sign in on your Moodle's own page, copy the app launch
+     link it shows, and paste it into the dashboard.
+
+Keep the terminal open while you use it, and press **Ctrl+C** to stop. To add
+another Moodle or renew a sign-in, use **Site settings → Add instance**.
+
+More: [the local dashboard in detail](#the-local-dashboard-in-detail).
+
+### 3. The MCP server
+
+You need Python 3.10 or newer and an MCP client. These steps use Claude Code.
+Read [An AI can act as you on Moodle](#an-ai-can-act-as-you-on-moodle) first.
+
+1. Install it. `images` lets the AI see PDF pages as pictures; leave it out if
+   you don't need that.
+
+   ```sh
+   python3 -m venv .venv
+   .venv/bin/pip install -e ".[web,images]"
+   ```
+
+2. Connect your Moodle. The MCP server has no sign-in page, so use the local
+   dashboard's: do steps 2 and 3 of [its setup](#2-the-local-dashboard-deprecated). You
+   can stop the dashboard afterwards.
+
+3. Add it to Claude Code, from inside the `lectern` folder:
+
+   ```sh
+   claude mcp add --scope user lectern -- "$PWD/.venv/bin/python" -m lectern.server
+   ```
+
+   For another MCP client, use the same command: the full path to
+   `.venv/bin/python`, then `-m lectern.server`.
+
+4. Start a new Claude Code session and ask, for example, "What's due this week?"
+
+More: [choose which tools to load](#choose-which-mcp-tools-to-load-toolsets) and
+[the tools](#mcp-tools).
+
+## How the Python side works
 
 Moodle exposes a REST API at `/webservice/rest/server.php`. Each site
 needs its own web service token, tied to your account on that site.
@@ -69,60 +171,15 @@ There are two ways to add a site:
   the prefix are ignored, so other programs' tokens are never mistaken for a
   Moodle site.
 
-## Setup
-
-1. Install dependencies:
-
-   ```
-   cd lectern
-   python3 -m venv .venv && source .venv/bin/activate
-   pip install -e ".[web]"
-   ```
-
-   Use `".[web,images]"` instead if you want `read_course_file_as_images`,
-   which shows PDF pages to the model as pictures.
-
-2. [Start the local dashboard](#start-the-local-dashboard). If no sites are
-   configured, it redirects to `/setup`.
-
-3. Open `/setup`, enter your Moodle site's HTTPS address, and select
-   **Continue**. The dashboard checks which sign-in method the site offers.
-
-   - **Username and password:** enter the credentials for that site. The
-     dashboard exchanges them for a Moodle token over HTTPS. It saves only
-     the resulting connection and token.
-   - **Browser sign-in:** open Moodle, sign in there, then copy the app launch
-     link from Moodle and paste it into the dashboard.
-
-   The site must enable Moodle mobile web services and offer a compatible
-   login method. Include the Moodle installation folder if the URL has one.
-   To try a public demo, use `https://school.moodledemo.net` and the student
-   credentials on the [Mount Orange login page](https://school.moodledemo.net/login/index.php).
-
-4. Use **Site settings → Add instance** for another connection or to renew an
-   existing one. The dashboard site picker switches between connected sites.
-   Verified connections take effect immediately and use local site
-   files with mode 0600. An existing `.env` entry remains a fallback for
-   sites without a saved connection.
-
-## Register with Claude Code
-
-```
-claude mcp add lectern -- python -m lectern.server
-```
-
-(Run this from inside the `lectern` venv, or use the venv's Python
-path explicitly.)
-
-### Choose which tools to load (toolsets)
+## Choose which MCP tools to load (toolsets)
 
 The full surface is 103 tools across three servers. Loading them all costs
 context on every message, so pick only the groups you use. `core` is always
 included.
 
 ```
-claude mcp add lectern-grades -- python -m lectern.server --toolsets grades,quizzes
-claude mcp add lectern-all -e LECTERN_TOOLSETS=all -- python -m lectern.server
+claude mcp add lectern-grades -- "$PWD/.venv/bin/python" -m lectern.server --toolsets grades,quizzes
+claude mcp add lectern-all -e LECTERN_TOOLSETS=all -- "$PWD/.venv/bin/python" -m lectern.server
 ```
 
 | Toolset | Tools | What it covers |
@@ -176,11 +233,13 @@ Three findings behind it, all verified live:
   what the data says ("hidden by the lecturer", "dropped from the course
   total", "submitted on X but not marked yet"), rather than a guess.
 
-## Web dashboard
+## The local dashboard in detail
+
+> **Deprecated:** see [its setup section](#2-the-local-dashboard-deprecated).
 
 A local, read-mostly web UI on top of the same data layer as the MCP tools (`moodle_service.py`).
 
-The [startup command](#start-the-local-dashboard) uses port `8812` by default.
+The [startup command](#2-the-local-dashboard-deprecated) uses port `8812` by default.
 Set `LECTERN_WEB_PORT` before running it to use another port.
 
 It binds to localhost only and has no login, so don't expose it. `/api/*` mirrors the tools (`/api/todo`, `/api/grades`, `/api/courses/{id}/contents`, `/api/quizzes/results?quiz=...`, `/api/preferences`, ...), and every route takes `?instance=`. Errors come back as `{"error": "..."}` with a 4xx. Course files go through `/api/files/proxy?file_url=...`, which downloads server-side, so the token never reaches the browser. PDFs open inline; everything else downloads.
@@ -206,7 +265,7 @@ Right-click any card or row (course, assignment, quiz, calendar event, discussio
 
 Storage shape: `lectern-web:bookmarks:v1:<instance>` contains a JSON array of `{type, id, href, label, addedAt}`. The pre-bookmarks pin-cards feature (`lectern-web:pinned_courses:v1:<instance>`) is migrated on first read — old pinned course ids are converted to typed entries with the legacy key then deleted. The data layer lives in `src/lectern/web/static/bookmarks.js` and has its own Node test suite (`tests_js/bookmarks.test.mjs`).
 
-## Tools
+## MCP tools
 
 These are the most used tools. For all 103, see `src/lectern/toolsets.py`.
 
@@ -305,19 +364,6 @@ Verified on School (Moodle 4.5.8+, 449 functions enabled):
   edit. **`update_user_profile`** changes only those fields. Accounts that
   sign in through single sign-on (`auth = oauth2`) usually have none, so
   every change is refused before anything reaches Moodle.
-
-## The website (in development)
-
-[`site/`](site/README.md) is a version of the dashboard that runs entirely in
-the browser: no install, and no server that sees your sign-in. It changes
-something in Moodle only when you click a button that says so. To try it on your own computer:
-
-```bash
-node tests_js/site/serve.mjs
-```
-
-Then open http://127.0.0.1:8820. See the [plan](docs/hosted-site-plan.md) and
-the [hosting instructions](docs/deploy-site.md).
 
 ## Contributing
 
