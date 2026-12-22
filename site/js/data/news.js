@@ -35,7 +35,7 @@ export async function announcements(client, { courseId = null, perCourse = 10 } 
   return { items: items.sort(newestFirst), problems };
 }
 
-export async function notifications(client, { limit = 30 } = {}) {
+export async function notifications(client, { limit = 50 } = {}) {
   const data = await client.call("message_popup_get_popup_notifications", { useridto: client.userid, limit });
   return (data.notifications ?? [])
     .map((n) => ({

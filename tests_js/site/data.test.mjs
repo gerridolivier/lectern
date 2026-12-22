@@ -1,10 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { events } from "../../site/js/data/calendar.js";
+import { activity, courseProgress } from "../../site/js/data/activity.js";
+import { events, upcoming } from "../../site/js/data/calendar.js";
 import { courseContents, listCourses } from "../../site/js/data/courses.js";
 import { grades } from "../../site/js/data/grades.js";
+import { discussion, forum } from "../../site/js/data/forums.js";
+import { search } from "../../site/js/data/search.js";
 import { announcements, notifications } from "../../site/js/data/news.js";
-import { assignmentDetails, todo } from "../../site/js/data/work.js";
+import { assignment as oneAssignment, assignmentDetails, todo } from "../../site/js/data/work.js";
 import { MoodleError } from "../../site/js/core/errors.js";
 
 const BASE = "https://moodle.example.edu";
@@ -41,7 +44,7 @@ test("courses: starred, then recent, then name", async () => {
   const list = await listCourses(client);
   assert.deepEqual(client.calls[0][1], { userid: 7 });
   assert.deepEqual(list.map((c) => c.id), [2, 3, 1]);
-  assert.deepEqual(list[0], { id: 2, shortname: "ART", name: "Art & Craft", visible: false, starred: true, lastAccess: null, url: BASE + "/course/view.php?id=2" });
+  assert.deepEqual(list[0], { id: 2, shortname: "ART", name: "Art & Craft", visible: false, starred: true, lastAccess: null, categoryId: null, url: BASE + "/course/view.php?id=2" });
 });
 
 test("contents: availability, type names, real files and web links only", async () => {
@@ -173,5 +176,105 @@ test("notifications", async () => {
     { id: 1, subject: "A &amp; B", fullmessagehtml: "<p>x</p>", timecreated: 4, read: false, contexturl: "javascript:x" },
   ] } });
   assert.deepEqual(await notifications(client), [{ id: 1, title: "A & B", bodyHtml: "<p>x</p>", time: 4, read: false, url: "" }]);
-  assert.deepEqual(client.calls[0][1], { useridto: 7, limit: 30 });
+  assert.deepEqual(client.calls[0][1], { useridto: 7, limit: 50 });
+});
+
+test("a mark missing from the gradebook comes from the quiz review, by the quiz's own rule", async () => {
+  const quizItem = (n) => ({ itemname: "Quiz " + n, itemtype: "mod", itemmodule: "quiz", iteminstance: n, graderaw: null, grademax: 100, gradeformatted: "-" });
+  const attempts = { 1: [11, 12], 2: [11, 12], 3: [11, 12], 4: [11, 12], 5: [13], 6: [11, 13], 7: [], 8: [14] };
+  const reviews = { 11: { grade: "4.00" }, 12: { grade: "3.00" }, 13: boom("noreview"), 14: { grade: "" } };
+  const client = fake({
+    core_enrol_get_users_courses: [COURSES[0]],
+    gradereport_user_get_grade_items: { usergrades: [{ gradeitems: Object.keys(attempts).map((n) => quizItem(Number(n))) }] },
+    mod_quiz_get_quizzes_by_courses: { quizzes: [1, 2, 3, 4, 5, 6, 7, 8].map((id) => ({ id, grade: 5, grademethod: id <= 4 ? id : 1 })) },
+    mod_quiz_get_user_attempts: ({ quizid }) => ({ attempts: attempts[quizid].map((id) => ({ id, state: "finished" })) }),
+    mod_quiz_get_attempt_review: ({ attemptid }) => reviews[attemptid],
+  });
+  const items = (await grades(client)).courses[0].items;
+  assert.deepEqual(items.map((i) => i.grade), [4, 3.5, 4, 3, null, 4, null, null]);
+  assert.equal(items[0].outOf, 5);
+  assert.match(items[0].note, /quiz review.*best of 2/);
+  assert.match(items[4].note, /couldn't be read/);
+  assert.match(items[5].note, /1 couldn't be read.*may differ/);
+  assert.doesNotMatch(items[6].note, /review/);
+  assert.doesNotMatch(items[7].note, /review/);
+});
+
+test("search: every word must start a word, names come first, failures are named", async () => {
+  const client = fake({
+    core_course_get_contents: ({ courseid }) => courseid === 3 ? boom() : [{ id: 10, name: "Week 1", summary: "<p>Forces in 2016</p>", modules: courseid === 1 ? [
+      { id: 5, name: "Slides", modname: "resource", description: "<b>Newton</b> laws", contents: [{ type: "file", filename: "newton.pdf", fileurl: BASE + "/pluginfile.php/a" }] },
+      { id: 6, name: "Report", modname: "assign", instance: 1 },
+    ] : [] }],
+    mod_assign_get_assignments: { courses: [{ id: 1, assignments: [{ id: 1, cmid: 6, intro: "<p>Discuss Newton (1687)</p>" }] }] },
+  });
+  const found = await search(client, "NEWT");
+  assert.deepEqual(found.items.map((i) => [i.type, i.name, i.href]), [
+    ["File", "newton.pdf", "#/course/1?item=5"], ["File", "Slides", "#/course/1?item=5"], ["Assignment", "Report", "#/assignment/6"]]);
+  assert.deepEqual(found.problems, ["Couldn't search Biology."]);
+  assert.equal((await search(client, "newton (1687)")).items.length, 1);
+  assert.equal((await search(client, "newton biology")).items.length, 0);
+  assert.equal((await search(client, "16")).items.length, 1, "2016 doesn't match, 1687 does");
+  assert.equal((await search(client, "newt", { courseId: 2 })).items.length, 0);
+  assert.deepEqual((await search(client, "  ")).items, []);
+});
+
+test("course status comes from completion, assignments and quizzes, and may be partly missing", async () => {
+  const answers = {
+    core_completion_get_activities_completion_status: { statuses: [{ cmid: 5, state: 1, tracking: 1 }, { cmid: 6, state: 3, tracking: 2 }, { cmid: 7, state: 0, isoverallcomplete: true, tracking: 2 }] },
+    mod_assign_get_assignments: { courses: [{ id: 1, assignments: [assignment(1)] }] },
+    mod_assign_get_submission_status: status("submitted"),
+    mod_quiz_get_quizzes_by_courses: { quizzes: [quiz(1), quiz(2)] },
+    mod_quiz_get_user_attempts: ({ quizid }) => quizid === 2 ? boom() : { attempts: [{ state: "finished" }, { state: "inprogress" }] },
+  };
+  const { states, progress } = await courseProgress(fake(answers), 1);
+  assert.deepEqual([...states], [[5, "completed"], [7, "completed"], [101, "submitted"], [201, "in_progress"]]);
+  assert.deepEqual([progress.done, progress.total, [...progress.manual]], [2, 3, [5]]);
+  const bare = await courseProgress(fake({ ...answers, core_completion_get_activities_completion_status: boom() }), 1);
+  assert.equal(bare.progress, null);
+  await assert.rejects(courseProgress(fake({ ...answers, mod_quiz_get_quizzes_by_courses: boom("invalidtoken") }), 1), { code: "invalidtoken" });
+});
+
+test("activities are found by their own id, not their place in the course", async () => {
+  const client = fake({
+    mod_choice_get_choices_by_courses: { choices: [{ id: 9, intro: "wrong" }, { id: 4, intro: "<p>Pick</p>", timeclose: 99 }] },
+    mod_choice_get_choice_options: { options: [{ id: 1, text: "A &amp; B", countanswers: 2, checked: true }] },
+  });
+  const found = await activity(client, 1, { type: "choice", instance: 4 });
+  assert.deepEqual([found.html, found.opens, found.closes], ["<p>Pick</p>", null, 99]);
+  assert.deepEqual(found.options, [{ id: 1, text: "A & B", votes: 2, chosen: true, full: false }]);
+  assert.equal((await activity(client, 1, { type: "constructor", instance: 4 })).html, "");
+});
+
+test("a discussion link uses the discussion's id, and posts read from the first", async () => {
+  const client = fake({
+    mod_forum_get_forums_by_courses: [{ id: 3, cmid: 30, course: 1, name: "Help", type: "general" }],
+    mod_forum_get_forum_discussions: { discussions: [{ id: 90, discussion: 4, name: "Q" }] },
+    mod_forum_get_discussion_posts: { forumid: 3, posts: [
+      { id: 92, parentid: 90, subject: "Re", timecreated: 5, author: { fullname: "Sam" }, message: "b" },
+      { id: 90, parentid: null, subject: "Q", timecreated: 5, author: { fullname: "Lee" }, message: "a" },
+      { id: 93, parentid: 90, isdeleted: true }] },
+  });
+  assert.equal((await forum(client, 3)).discussions[0].id, 4);
+  const { posts } = await discussion(client, 4);
+  assert.deepEqual(posts.map((p) => [p.id, p.replyTo]), [[90, ""], [92, "Lee"]]);
+});
+
+test("one assignment: found by cmid, with instructions and files", async () => {
+  const client = fake({
+    mod_assign_get_assignments: { courses: [{ id: 1, assignments: [assignment(1, { course: 1, intro: "<p>Do it</p>", cutoffdate: 77,
+      introattachments: [{ filename: "brief.pdf", fileurl: BASE + "/pluginfile.php/b" }, { filename: "x", fileurl: "javascript:1" }] })] }] },
+    mod_assign_get_submission_status: boom(),
+  });
+  const a = await oneAssignment(client, 101);
+  assert.deepEqual([a.id, a.introHtml, a.cutoff, a.files.length, a.state], [1, "<p>Do it</p>", 77, 1, "unknown"]);
+  assert.equal(await oneAssignment(client, 1), null);
+});
+
+test("other deadlines ask for two weeks and keep only web links", async () => {
+  const client = fake({ core_calendar_get_action_events_by_timesort: { events: [{ name: "Quiz opens", modulename: "quiz", timesort: NOW + 5, url: "javascript:1", course: { id: 1, fullname: "Physics 101" } }] } });
+  const [event] = await upcoming(client, { now: NOW });
+  assert.deepEqual([event.kind, event.due, event.url, event.courseId], ["quiz", NOW + 5, "", 1]);
+  const [, params] = client.calls.at(-1);
+  assert.equal(params.timesortto - params.timesortfrom, 14 * DAY);
 });

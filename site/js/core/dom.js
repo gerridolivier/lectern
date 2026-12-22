@@ -3,6 +3,19 @@
 const BLOCKED = /^(on|style$|srcdoc$|innerhtml$|outerhtml$|formaction$|action$)/i;
 const URL_ATTRIBUTES = new Set(["href", "src"]);
 
+// Ids only mean something on their own Moodle, so every link inside Lectern
+// says which one it is for. Otherwise a link opened in a new tab could show
+// another Moodle's course with the same number.
+let moodleName = "";
+export const setMoodleName = (name) => { moodleName = name; };
+export function route(href) {
+  if (!moodleName || !href.startsWith("#/")) return href;
+  const [path, query = ""] = href.split("?", 2);
+  const params = new URLSearchParams(query);
+  params.set("m", moodleName);
+  return `${path}?${params}`;
+}
+
 // Returns a safe absolute URL, or null. Fragments are allowed for our routes.
 export function safeHref(value, base) {
   const raw = String(value ?? "").trim();
@@ -29,7 +42,7 @@ export function h(tag, props, ...children) {
       const own = name === "src" && /^img\/[a-z0-9-]+\.svg$/.test(value);
       const url = own ? value : name === "href" ? safeHref(value) : null;
       if (url === null) continue;
-      node.setAttribute(name, url);
+      node.setAttribute(name, name === "href" ? route(url) : url);
       if (name === "href" && !url.startsWith("#")) {
         node.target = "_blank";
         node.rel = "noopener noreferrer";

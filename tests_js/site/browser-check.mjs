@@ -9,6 +9,8 @@ import { start } from "./serve.mjs";
 
 const BASE = "https://moodle.example.edu";
 const TOKEN = "0123456789abcdef0123456789abcdef";
+const OTHER = "https://learn.example.org"; // a second Moodle
+const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>";
 const now = Math.floor(Date.now() / 1000);
 const DAY = 86400;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -36,16 +38,32 @@ const wide = "<table><tr>" + "<td>Wide_unbreakable_cell_content</td>".repeat(12)
 const answers = {
   core_webservice_get_site_info: () => ({ userid: 7, siteurl: BASE, sitename: "Example College", fullname: "Sam Rivera" }),
   core_enrol_get_users_courses: () => [
-    { id: 101, shortname: "PHYS101", fullname: "Physics 101 &amp; Lab", visible: 1, isfavourite: true, lastaccess: now },
+    { id: 101, category: 1, shortname: "PHYS101", fullname: "Physics 101 &amp; Lab", visible: 1, isfavourite: true, lastaccess: now },
     { id: 102, shortname: "LONG", fullname: LONG, visible: 1, isfavourite: false, lastaccess: 0 },
   ],
   core_course_get_contents: () => [{ id: 1, name: "Week 1 <img src=x onerror=window.pwned=1>", summary: HOSTILE + wide, uservisible: true, modules: [
     { id: 11, instance: 1, name: "Notes", modname: "resource", modplural: "Files", uservisible: true, url: BASE + "/mod/resource/view.php?id=11", contents: [
       { type: "file", filename: "evil\u202Efdp.html", fileurl: BASE + "/webservice/pluginfile.php/9/notes.html?forcedownload=1", filesize: 2048, mimetype: "text/html" },
       { type: "file", filename: "planted.pdf", fileurl: "https://evil.example/pluginfile.php/9/planted.pdf", filesize: 1, mimetype: "application/pdf" }] },
-    { id: 12, instance: 2, name: "Hidden quiz", modname: "quiz", modplural: "Quizzes", uservisible: false }] }],
+    { id: 12, instance: 2, name: "Hidden quiz", modname: "quiz", modplural: "Quizzes", uservisible: false },
+    { id: 13, instance: 3, name: "Reading page", modname: "page", modplural: "Pages", uservisible: true, url: BASE + "/mod/page/view.php?id=13" },
+    { id: 14, instance: 4, name: "Pick a slot", modname: "choice", modplural: "Choices", uservisible: true, url: BASE + "/mod/choice/view.php?id=14" },
+    { id: 15, instance: 701, name: "Announcements", modname: "forum", modplural: "Forums", uservisible: true },
+    { id: 21, instance: 501, name: "Lab report", modname: "assign", modplural: "Assignments", uservisible: true },
+    { id: 16, instance: 5, name: "Slides", modname: "resource", modplural: "Files", uservisible: true, contents: [
+      { type: "file", filename: "slides.pdf", fileurl: BASE + "/webservice/pluginfile.php/9/slides.pdf", filesize: 300, mimetype: "application/pdf" },
+      { type: "file", filename: "fake.pdf", fileurl: BASE + "/webservice/pluginfile.php/9/fake.pdf", filesize: 300, mimetype: "application/pdf" }] }] },
+    { id: 2, name: "Week 2", summary: "", uservisible: true, modules: [] }],
+  core_course_get_categories: () => [{ id: 1, name: "Science", sortorder: 1 }],
+  core_completion_get_activities_completion_status: () => ({ statuses: [{ cmid: 11, state: 1, tracking: 1 }, { cmid: 13, state: 0, tracking: 1 }], warnings: [] }),
+  core_calendar_get_action_events_by_timesort: () => ({ events: [{ id: 5, name: "Quiz 9 opens", modulename: "quiz", timesort: now + 3 * DAY, url: BASE + "/mod/quiz/view.php?id=99", course: { id: 101, fullname: "Physics 101" } }] }),
+  mod_page_get_pages_by_courses: () => ({ pages: [{ id: 3, content: HOSTILE }], warnings: [] }),
+  mod_choice_get_choices_by_courses: () => ({ choices: [{ id: 4, intro: HOSTILE, timeclose: now + DAY }], warnings: [] }),
+  mod_choice_get_choice_options: () => ({ options: [{ id: 1, text: "Monday <img src=x onerror=window.pwned=1>", countanswers: 3, checked: true }, { id: 2, text: "Tuesday", countanswers: 1 }], warnings: [] }),
+  mod_forum_get_discussion_posts: () => ({ forumid: 701, posts: [{ id: 9001, subject: "Welcome", parentid: null, author: { fullname: "Dr Lee" }, timecreated: now - DAY, message: HOSTILE },
+    { id: 9002, subject: "Re: Welcome", parentid: 9001, author: { fullname: "Sam Rivera" }, timecreated: now, message: "<p>Thanks</p>" }], warnings: [] }),
   mod_assign_get_assignments: () => ({ courses: [{ id: 101, assignments: [
-    { id: 501, cmid: 21, course: 101, name: "Lab report", duedate: now + 2 * DAY, cutoffdate: 0, grade: 20, intro: "" },
+    { id: 501, cmid: 21, course: 101, name: "Lab report", duedate: now + 2 * DAY, cutoffdate: now + 4 * DAY, grade: 20, intro: HOSTILE, introattachments: [{ filename: "brief.pdf", fileurl: BASE + "/webservice/pluginfile.php/9/slides.pdf", filesize: 300, mimetype: "application/pdf" }] },
     { id: 502, cmid: 22, course: 101, name: "Late essay", duedate: now - 2 * DAY, cutoffdate: now + DAY, grade: 20, intro: "" }] }], warnings: [] }),
   mod_assign_get_submission_status: () => ({ lastattempt: { submission: { status: "new" }, graded: false }, warnings: [] }),
   mod_quiz_get_quizzes_by_courses: () => ({ quizzes: [{ id: 601, coursemodule: 31, course: 101, name: "Quiz 1: Basics", timeopen: 0, timeclose: now + 5 * DAY, attempts: 1 }], warnings: [] }),
@@ -55,7 +73,7 @@ const answers = {
     { id: 2, itemname: "Test 2", itemtype: "manual", graderaw: null, grademax: 10, gradeformatted: "-", gradeishidden: true },
     { id: 3, itemname: null, itemtype: "course", graderaw: 80, grademax: 100, gradeformatted: "80.00" }] }], warnings: [] }),
   core_calendar_get_calendar_events: () => ({ events: [{ id: 1, name: "Lab report is due", description: HOSTILE, timestart: now + DAY, timeduration: 0, courseid: 101, modulename: "assign", eventtype: "due" }], warnings: [] }),
-  mod_forum_get_forums_by_courses: () => [{ id: 701, course: 101, type: "news", name: "Announcements" }],
+  mod_forum_get_forums_by_courses: () => [{ id: 701, cmid: 15, course: 101, intro: HOSTILE, type: "news", name: "Announcements" }],
   mod_forum_get_forum_discussions: () => ({ discussions: [{ id: 9001, discussion: 801, name: "Welcome", message: HOSTILE, userfullname: "Dr Lee", timemodified: now - DAY, created: now - DAY }], warnings: [] }),
   message_popup_get_popup_notifications: () => ({ notifications: [{ id: 1, subject: "New mark", fullmessage: "plain", fullmessagehtml: HOSTILE, timecreated: now, read: false, contexturl: "javascript:window.pwned=1" }], unreadcount: 1 }),
 };
@@ -63,7 +81,12 @@ const answers = {
 async function run(name) {
   const server = await start();
   const site = `http://127.0.0.1:${server.address().port}`;
-  const browser = await playwright[name].launch();
+  const browser = await playwright[name].launch({
+    // Playwright's default browsers have no PDF viewer. This setting adds
+    // Firefox's; for Chromium's, set CHROMIUM to the path of a full build.
+    ...(name === "chromium" && { executablePath: process.env.CHROMIUM }),
+    ...(name === "firefox" && { firefoxUserPrefs: { "pdfjs.disabled": false } }),
+  });
   const shots = process.env.SHOTS;
   const problems = [];
   const requests = [];
@@ -77,7 +100,7 @@ async function run(name) {
       const body = new URLSearchParams(request.postData() || "");
       requests.push({ url: request.url(), method: request.method(), headers: request.headers(), body });
       const reply = async (data) => route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, contentType: "application/json", body: JSON.stringify(await data) });
-      if (url.origin !== BASE) {
+      if (![BASE, OTHER].includes(url.origin)) {
         problems.push("request to " + url.origin);
         return route.abort();
       }
@@ -89,7 +112,7 @@ async function run(name) {
       if (request.url().includes(TOKEN)) problems.push("token in a URL");
       if (url.pathname.endsWith("/service-nologin.php")) {
         if (!state.config) return route.abort();
-        return reply([{ error: false, data: { wwwroot: BASE, enablewebservices: 1, enablemobilewebservice: 1, typeoflogin: 1, sitename: "Example College" } }]);
+        return reply([{ error: false, data: { wwwroot: url.origin, enablewebservices: 1, enablemobilewebservice: 1, typeoflogin: 1, sitename: "Example College" } }]);
       }
       if (url.pathname.endsWith("/login/token.php")) {
         if (body.get("username") === "slow") await new Promise((r) => setTimeout(r, 1500));
@@ -97,9 +120,12 @@ async function run(name) {
       }
       if (url.pathname.startsWith("/webservice/pluginfile.php/")) {
         if (url.pathname.includes("/slow/")) await new Promise((r) => setTimeout(r, 300));
+        if (url.pathname.endsWith("/slides.pdf")) return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, contentType: "text/html", body: PDF });
         return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, contentType: url.pathname.endsWith(".png") ? "image/png" : "text/html", body: url.pathname.endsWith(".png") ? PNG : "<script>opener.pwned=1</script>" });
       }
       if (state.expired) return reply({ exception: "x", errorcode: "invalidtoken", message: "Invalid token" });
+      if (url.origin === OTHER && body.get("wsfunction") === "core_webservice_get_site_info") return reply({ userid: 9, siteurl: OTHER, sitename: "Other College", fullname: "Sam Rivera" });
+      if (url.origin === OTHER && body.get("wsfunction") === "core_enrol_get_users_courses") return reply([{ id: 101, shortname: "ART", fullname: "Painting", visible: 1 }]);
       const answer = answers[body.get("wsfunction")];
       if (!answer || body.get("wstoken") !== TOKEN) problems.push("unexpected call " + body.get("wsfunction"));
       return reply(answer ? answer(body) : { exception: "x", errorcode: "invalidparameter" });
@@ -108,7 +134,7 @@ async function run(name) {
     const page = await context.newPage();
     page.on("pageerror", (error) => problems.push("page error: " + error.message));
     page.on("console", (message) => {
-      if (message.type() === "error" && !/ERR_FAILED|Failed to load resource|NetworkError|access control|due to|Cross-Origin Request Blocked|base-uri|Refused to apply a stylesheet/i.test(message.text())) problems.push("console: " + message.text());
+      if (message.type() === "error" && !/ERR_FAILED|Failed to load resource|NetworkError|access control|due to|Cross-Origin Request Blocked|base-uri|Refused to apply a stylesheet|resource:\/\/pdf\.js/i.test(message.text())) problems.push("console: " + message.text());
     });
     return { context, page };
   }
@@ -141,6 +167,90 @@ async function run(name) {
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
   };
 
+  // Bookmarks, search, previews, activities and a second Moodle.
+  async function reading(page) {
+    const toggleAll = (open) => page.evaluate((o) => document.querySelectorAll("details.section").forEach((d) => { d.open = o; }), open);
+    await go(page, "#/course/101");
+    await toggleAll(false);
+    await page.waitForTimeout(100);
+    await page.locator("details.section summary").first().click();
+    await page.waitForTimeout(100);
+    await go(page, "#/courses");
+    await go(page, "#/course/101");
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("details.section")].map((d) => d.open)), [true, false], "open sections are remembered");
+    await page.getByText("1 of 2 activities complete").waitFor();
+    const slot = page.locator(".module", { hasText: "Pick a slot" });
+    await slot.getByRole("button", { name: /^Open activity/ }).click();
+    await slot.getByText("Your vote").waitFor();
+
+    // A PDF shows in the page whatever type Moodle claims; anything else is refused.
+    if (await page.evaluate(() => navigator.pdfViewerEnabled)) {
+      await page.getByRole("button", { name: "Preview: slides.pdf" }).click();
+      await page.locator("iframe.pdf").waitFor();
+      assert.ok((await page.locator("iframe.pdf").getAttribute("src")).startsWith("blob:"));
+      await page.waitForTimeout(500);
+      if (shots) await page.screenshot({ path: `${shots}/${name}-pdf.png`, fullPage: true });
+      await page.getByRole("button", { name: "Hide: slides.pdf" }).click();
+      await page.getByRole("button", { name: "Preview: fake.pdf" }).click();
+      await page.getByText("isn't a readable PDF").waitFor();
+      assert.equal(await page.locator("iframe").count(), 0);
+      assert.equal(await page.evaluate(() => window.pwned), undefined);
+    } else console.log(`${name}: no PDF viewer here, preview not checked`);
+
+    await go(page, "#/course/101?item=16");
+    assert.match(await page.evaluate(() => document.activeElement.textContent), /Slides/, "a search result opens at its item");
+
+    await go(page, "#/courses");
+    await page.getByRole("link", { name: "Physics 101 & Lab" }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Bookmark" }).click();
+    await page.getByText("More", { exact: true }).click();
+    await page.getByRole("link", { name: "Bookmarks (1)" }).click();
+    await page.getByRole("heading", { name: "Courses (1)" }).waitFor();
+    await page.locator("#main").getByRole("link", { name: "Physics 101 & Lab" }).click();
+    await until(page, () => location.hash.startsWith("#/course/101"), "the bookmarked course");
+    await settled(page);
+
+    await go(page, "#/search");
+    await page.getByRole("searchbox").fill("lab <b>");
+    await page.getByRole("searchbox").press("Enter");
+    await page.getByText("No matches for").waitFor();
+    await page.getByRole("searchbox").fill("lab rep");
+    await page.getByRole("searchbox").press("Enter");
+    await page.getByRole("link", { name: "Lab report" }).first().click();
+    await page.getByRole("heading", { name: "Instructions" }).waitFor();
+
+    await go(page, "#/grades");
+    assert.ok(await page.getByRole("rowheader", { name: "Test 2" }).count() > 0);
+    await page.getByLabel("Only show items with a mark").check();
+    assert.equal(await page.getByRole("rowheader", { name: "Test 2" }).count(), 0);
+
+    await go(page, "#/add");
+    await address(page, OTHER);
+    await page.getByLabel("Username").fill("sam");
+    await page.getByLabel("Password").fill("right");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const picker = page.getByLabel("Moodle to show");
+    await picker.waitFor();
+    await settled(page);
+    await go(page, "#/courses");
+    await page.getByRole("link", { name: "Painting" }).waitFor();
+    if (shots) await page.screenshot({ path: `${shots}/${name}-two.png` });
+    await go(page, "#/bookmarks");
+    await page.getByText("Nothing here yet").waitFor();
+    await go(page, "#/course/101");
+    await picker.selectOption({ label: "Example College" });
+    await page.getByRole("link", { name: "Physics 101 & Lab" }).first().waitFor();
+    assert.match(page.url(), /#\/courses\?m=moodle\.example\.edu$/, "a course number never carries over");
+    await go(page, "#/course/101?m=evil.example");
+    await page.getByText("aren't signed in to here").waitFor();
+    await go(page, "#/account");
+    await page.getByRole("button", { name: "Sign out of Other College" }).click();
+    await page.getByText("You're signed out").waitFor();
+    await settled(page);
+    assert.ok(!(await stored(page)).includes("learn.example.org"));
+    assert.equal(await picker.count(), 0);
+  }
+
   const { context, page } = await open();
   await page.goto(site + "/?site=https://evil.example#/today?site=https://evil.example");
   assert.equal(await page.getByLabel("Moodle site address").inputValue(), "", "address must never be prefilled from a link");
@@ -172,28 +282,38 @@ async function run(name) {
   const saved = await stored(page);
   assert.ok(saved.includes(TOKEN) && !saved.includes("neverstored") && !saved.includes("right"));
 
-  const routes = ["today", "courses", "course/101", "course/102", "assignments", "grades", "calendar", "news", "notifications", "account"];
-  for (const [width, colorScheme] of [[1200, "light"], [360, "light"], [1200, "dark"], [360, "dark"]]) {
+  const routes = ["today", "courses", "course/101", "course/102", "assignments", "grades", "calendar", "news", "news?course=101", "notifications", "account", "assignment/21", "forums/101", "forum/701", "discussion/801", "search?q=lab", "bookmarks", "calendar?show=assignments"];
+  const sweep = async (page, sizes) => { for (const [width, colorScheme] of sizes) {
     await page.setViewportSize({ width, height: 850 });
     await page.emulateMedia({ colorScheme });
     for (const route of routes) {
       await go(page, "#/" + route);
-      await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+      await page.evaluate(() => document.querySelectorAll("#main details").forEach((d) => { d.open = true; }));
       await page.waitForTimeout(60);
+      if (route === "course/101") {
+        const closed = page.getByRole("button", { name: /^Open activity/ });
+        while (await closed.count()) await closed.first().click();
+        await until(page, () => !document.querySelector("#main [aria-busy]"), "the activities");
+      }
       const report = await page.evaluate(() => ({
         wide: document.documentElement.scrollWidth - innerWidth,
         h1: document.querySelectorAll("h1").length,
         error: document.querySelector("#main .error")?.textContent,
         bad: document.querySelectorAll("#main script, #main iframe, #main object, #main embed, #main style, #main svg, #main link, #main meta, #main base, .moodle-html form, .moodle-html input, .moodle-html button, .moodle-html [style], .moodle-html [class], .moodle-html [id], a[href^='javascript'], a[href^='data']").length,
-        token: document.documentElement.outerHTML.includes(JSON.parse(localStorage.getItem("lectern:site:v1")).token),
+        token: document.documentElement.outerHTML.includes(JSON.parse(localStorage.getItem("lectern:site:v1"))[0].token),
         blankLinks: [...document.querySelectorAll("a[href^=http]")].filter((a) => !/noopener/.test(a.rel)).length,
         pwned: window.pwned,
       }));
       assert.ok(report.wide <= 0, `${route} overflows by ${report.wide}px at ${width}px`);
       assert.deepEqual([report.h1, report.error, report.bad, report.token, report.blankLinks, report.pwned], [1, undefined, 0, false, 0, undefined], `${route} ${JSON.stringify(report)}`);
-      if (shots) await page.screenshot({ path: `${shots}/${name}-${route.replace("/", "-")}-${width}-${colorScheme}.png`, fullPage: true });
+      if (shots) await page.screenshot({ path: `${shots}/${name}-${route.replace(/[/?=]/g, "-")}-${width}-${colorScheme}.png`, fullPage: true });
     }
-  }
+  } };
+  const beside = await context.newPage();
+  beside.on("pageerror", (error) => problems.push("page error: " + error.message));
+  await beside.goto(site);
+  await Promise.all([sweep(page, [[1200, "light"], [360, "light"]]), sweep(beside, [[1200, "dark"], [360, "dark"]])]);
+  await beside.close();
   await page.setViewportSize({ width: 1200, height: 850 });
 
   await go(page, "#/course/101");
@@ -211,6 +331,8 @@ async function run(name) {
   await page.getByText("isn't stored on your Moodle").waitFor();
   for (const hash of ["#/course/abc", "#/course/-1", "#/__proto__", "#/constructor", "#/calendar?month=<img>"]) await go(page, hash);
 
+  await reading(page);
+
   // Content built to freeze the page, or to keep it busy after leaving.
   const normal = answers.core_course_get_contents;
   const span = '<table>' + ('<tr>' + '<td colspan="100" rowspan="100">x</td>'.repeat(50) + "</tr>").repeat(20) + "</table>";
@@ -220,7 +342,7 @@ async function run(name) {
     const before = Date.now();
     const id = ++hostile;
     answers.core_course_get_contents = () => [{ id: 1, name: "Week 1", summary, uservisible: true, modules: [] }];
-    await go(page, "#/course/" + id);
+    await go(page, `#/course/${id}?section=1`);
     await go(page, "#/calendar?month=2026-01");
     assert.ok(Date.now() - before < 4000, `hostile page took ${Date.now() - before}ms`);
   }
@@ -330,7 +452,7 @@ async function run(name) {
 
   for (const request of requests) {
     assert.ok(!request.headers.referer && !request.headers.cookie, "no referrer or cookies to " + request.url);
-    if (request.body.has("password")) assert.equal(request.url, BASE + "/login/token.php");
+    if (request.body.has("password")) assert.ok([BASE, OTHER].some((base) => request.url === base + "/login/token.php"));
   }
   assert.deepEqual([...new Set(problems)], []);
   await browser.close();

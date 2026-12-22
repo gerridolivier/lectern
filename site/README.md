@@ -19,10 +19,19 @@ ever serves these files.
 4. **No third-party anything**: no CDN, fonts, analytics or npm packages in
    `site/`. No inline scripts or styles, no `style="..."` attributes.
 5. **Files are downloaded, never opened on our origin.** A blob page would
-   run with access to the token.
+   run with access to the token. The one exception is `previewPdf()` in
+   `js/core/files.js`: it checks that the file starts like a PDF and always
+   labels it as one, so the browser's PDF viewer opens it and nothing in it
+   runs as a web page. This is why the headers say `frame-src blob:` and
+   `frame-ancestors 'self'` (Safari needs the second).
 6. **Nothing from the address bar is trusted.** Ids are parsed as positive
    integers. The Moodle address is never prefilled from a link.
 7. **Moodle responses are kept in memory only**, never written to storage.
+   Storage holds the sign-ins, bookmarks and which course sections were open.
+   Signing out removes them for that Moodle.
+8. **Every link names its Moodle** (`?m=`). Course 5 on one Moodle is not
+   course 5 on another, so a link for a Moodle that isn't signed in opens
+   nothing.
 
 ## Layout
 
@@ -43,17 +52,32 @@ courses never fail because one course fails: they return what they have plus
 
 ```
 js/data/courses.js
-  listCourses(client) -> [{id, shortname, name, visible, starred, lastAccess, url}]
+  listCourses(client) -> [{id, shortname, name, visible, starred, lastAccess, categoryId, url}]
      starred first, then by most recent access, then by name
+  categories(client, courses) -> Map(id -> {name, order}), empty if Moodle won't say
   courseContents(client, courseId) -> [{id, name, summaryHtml, modules: [Module]}]
-     Module = {cmid, name, type, typeName, url, available, descriptionHtml, files: [File]}
+     Module = {cmid, instance, name, type, typeName, url, link, available,
+               descriptionHtml, chapters: [{name, url}], files: [File]}
+     cmid is the item's place in the course; instance is the activity's own id
      File = {name, url, size, mimetype}
 
+js/data/activity.js
+  activity(client, courseId, module) -> {html, opens, closes, timeLimit, options}
+  chapterHtml(client, url) -> untrusted HTML of a book chapter
+  courseProgress(client, courseId) -> {states: Map(cmid -> state), progress: {done, total, manual} | null}
+
+js/data/forums.js
+  forums(client, courseId), forum(client, forumId), discussion(client, discussionId)
+
+js/data/search.js
+  search(client, query, {courseId}) -> {items: [{type, name, courseName, snippet, href, score}], total, problems}
+
 js/data/work.js
-  todo(client, {now, days = 60}) -> {items: [Item], problems}
+  todo(client, {now, days = 60}) -> {items: [Item], problems, finished: [url]}
      Item = {kind: "assignment"|"quiz", cmid, courseId, courseName, name,
              due, overdue, state: "not_submitted"|"draft"|"not_started"|"in_progress", url}
      outstanding work only, soonest first, no-date items last
+  assignment(client, cmid) -> one assignment with introHtml, dates and files, or null
   assignmentDetails(client) -> {items: [{cmid, courseId, courseName, name, due,
      state: "not_submitted"|"draft"|"submitted"|"graded"|"unknown",
      submittedAt, grade, outOf, gradeText, feedbackHtml, url}], problems}
@@ -62,21 +86,25 @@ js/data/grades.js
   grades(client) -> {courses: [{courseId, courseName, items: [GradeItem]}], problems}
      GradeItem = {name, type, isTotal, grade, outOf, gradeText, percentText,
                   feedbackHtml, note}
-     note = why there is no mark, as far as Moodle actually says; else ""
+     note = why there is no mark, as far as Moodle actually says, or that the
+            mark came from the quiz review; else ""
 
 js/data/calendar.js
+  upcoming(client, {now, days = 14}) -> [{name, kind, courseId, courseName, due, url}]
   events(client, {start, end}) -> [{id, name, start, duration, courseId, courseName, kind, descriptionHtml, url}]
 
 js/data/news.js
   announcements(client, {courseId = null, perCourse = 10}) -> {items: [{id, courseId, courseName, title, author, time, messageHtml, url}], problems}
      newest first
-  notifications(client, {limit = 30}) -> [{id, title, bodyHtml, time, read, url}]
+  notifications(client, {limit = 50}) -> [{id, title, bodyHtml, time, read, url}]
 ```
 
 ## View contract
 
 `export async function render(ctx) -> Node`, plus `export const title`.
-`ctx = {client, site: {id, label, base, fullname}, params: [string], query: URLSearchParams, now}`.
+`ctx = {client, site: {id, name, label, base, fullname}, sites, params: [string],
+query: URLSearchParams, now, saved, signOut(id), go(hash)}`.
+`saved` holds this Moodle's bookmarks and open sections.
 `params` is the hash path after the page name. Use `positiveInt()` on ids.
 Throw on failure; `main.js` shows the message.
 

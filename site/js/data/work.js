@@ -1,8 +1,9 @@
 // Assignments and quizzes: what is still to do, and how each assignment went.
 // Assignments are looked up by instance id (assignid) and quizzes by their
 // instance id; web addresses use the course module id (cmid).
-import { epoch, plain } from "../core/text.js";
-import { byDue, gradeString, listCourses, settle } from "./courses.js";
+import { isSignedOutError } from "../core/errors.js";
+import { epoch, plain, withoutTricks } from "../core/text.js";
+import { byDue, gradeString, httpUrl, listCourses, settle } from "./courses.js";
 
 const DAY = 86400;
 const OVERDUE_LIMIT = 30 * DAY;
@@ -22,7 +23,7 @@ const flatAssignments = (result) =>
 const submissionStatus = (client, assignment) =>
   client.call("mod_assign_get_submission_status", { assignid: assignment.id });
 
-function readStatus(data) {
+export function readStatus(data) {
   const last = data.lastattempt ?? {};
   const submission = last.teamsubmission ?? last.submission ?? {};
   const status = submission.status || "new";
@@ -47,6 +48,7 @@ export async function todo(client, { now, days = 60 }) {
   const horizon = now + days * DAY;
   const problems = [];
   const items = [];
+  const finished = []; // addresses of work that needs nothing more
 
   const [assignList, quizList] = await settle(
     ["mod_assign_get_assignments", "mod_quiz_get_quizzes_by_courses"],
@@ -106,7 +108,10 @@ export async function todo(client, { now, days = 60 }) {
       return;
     }
     const { state, extension } = readStatus(statuses[i].value);
-    if (state === "submitted" || state === "graded") return;
+    if (state === "submitted" || state === "graded") {
+      finished.push(item("assignment", a, a.cmid, due, state).url);
+      return;
+    }
     if (extension) {
       if (extension < now) return;
       due = extension;
@@ -124,12 +129,66 @@ export async function todo(client, { now, days = 60 }) {
     else {
       const taken = attempts[i].value.attempts ?? [];
       if (taken.some((a) => a.state === "inprogress" || a.state === "overdue")) state = "in_progress";
-      else if (taken.some((a) => a.state === "finished")) return;
+      else if (taken.some((a) => a.state === "finished")) {
+        finished.push(item("quiz", q, q.coursemodule, null, state).url);
+        return;
+      }
     }
     items.push(item("quiz", q, q.coursemodule, epoch(q.timeclose), state));
   });
 
-  return { items: items.sort(byDue), problems };
+  return { items: items.sort(byDue), problems, finished };
+}
+
+// One assignment with its instructions. `cmid` is the number in its address.
+export async function assignment(client, cmid) {
+  const courses = await listCourses(client);
+  const list = flatAssignments(await client.call("mod_assign_get_assignments", { courseids: courses.map((c) => c.id) }));
+  const a = list.find((x) => x.cmid === cmid);
+  if (!a) return null;
+  const files = [...(a.introattachments ?? []), ...(a.activityattachments ?? [])]
+    .filter((f) => httpUrl(f.fileurl))
+    .map((f) => ({ name: withoutTricks(f.filename), url: f.fileurl, size: Number(f.filesize) || 0, mimetype: f.mimetype || "" }));
+  let data = null;
+  try {
+    data = await submissionStatus(client, a);
+  } catch (error) {
+    if (isSignedOutError(error)) throw error;
+  }
+  return {
+    ...describe(client, a, names(courses).get(a.course) || "", data),
+    id: a.id,
+    introHtml: a.intro || "",
+    activityHtml: a.activity || "",
+    opens: epoch(a.allowsubmissionsfromdate),
+    cutoff: epoch(a.cutoffdate),
+    extension: data ? readStatus(data).extension : null,
+    files,
+  };
+}
+
+function describe(client, a, courseName, data) {
+  const status = data ? readStatus(data) : { state: "unknown", submittedAt: null, grade: null };
+  const comments = (data?.feedback?.plugins ?? [])
+    .filter((p) => p.type === "comments")
+    .flatMap((p) => p.editorfields ?? [])
+    .map((f) => f.text)
+    .filter(Boolean);
+  return {
+    cmid: a.cmid,
+    courseId: a.course,
+    courseName,
+    name: plain(a.name),
+    due: epoch(a.duedate),
+    state: status.state,
+    submittedAt: status.submittedAt,
+    grade: status.grade,
+    // Zero or a negative number means no points (or a word scale).
+    outOf: Number(a.grade) > 0 ? Number(a.grade) : null,
+    gradeText: gradeString(data?.feedback?.gradefordisplay),
+    feedbackHtml: comments.join("\n"),
+    url: `${client.base}/mod/assign/view.php?id=${a.cmid}`,
+  };
 }
 
 export async function assignmentDetails(client) {
@@ -146,27 +205,7 @@ export async function assignmentDetails(client) {
     const data = statuses[i].status === "fulfilled" ? statuses[i].value : null;
     const courseName = courseNames.get(a.course) || "";
     if (!data) problems.push(`Couldn't check ${plain(a.name)} in ${courseName || "a course"}.`);
-    const status = data ? readStatus(data) : { state: "unknown", submittedAt: null, grade: null };
-    const comments = (data?.feedback?.plugins ?? [])
-      .filter((p) => p.type === "comments")
-      .flatMap((p) => p.editorfields ?? [])
-      .map((f) => f.text)
-      .filter(Boolean);
-    return {
-      cmid: a.cmid,
-      courseId: a.course,
-      courseName,
-      name: plain(a.name),
-      due: epoch(a.duedate),
-      state: status.state,
-      submittedAt: status.submittedAt,
-      grade: status.grade,
-      // Zero or a negative number means no points (or a word scale).
-      outOf: Number(a.grade) > 0 ? Number(a.grade) : null,
-      gradeText: gradeString(data?.feedback?.gradefordisplay),
-      feedbackHtml: comments.join("\n"),
-      url: `${client.base}/mod/assign/view.php?id=${a.cmid}`,
-    };
+    return describe(client, a, courseName, data);
   });
   return { items: items.sort(byDue), problems };
 }
