@@ -3,7 +3,7 @@ import { h, route, setMoodleName } from "./core/dom.js";
 import { explain, isSignedOutError } from "./core/errors.js";
 import { releasePageImages } from "./core/files.js";
 import { createClient } from "./core/moodle.js";
-import { activeSite, loadSites, onSiteChange, removeSite, savedFor, setActive } from "./core/storage.js";
+import { activeSite, loadFont, loadSites, onSiteChange, removeSite, saveFont, savedFor, setActive } from "./core/storage.js";
 import * as settings from "./views/settings.js";
 import * as signin from "./views/signin.js";
 import * as today from "./views/today.js";
@@ -12,7 +12,7 @@ import * as course from "./views/course.js";
 import * as assignments from "./views/assignments.js";
 import * as grades from "./views/grades.js";
 import * as calendar from "./views/calendar.js";
-import * as news from "./views/news.js";
+import * as announcements from "./views/announcements.js";
 import * as notifications from "./views/notifications.js";
 import * as account from "./views/account.js";
 import * as assignment from "./views/assignment.js";
@@ -27,16 +27,16 @@ import * as search from "./views/search.js";
 
 const add = { title: "Add a Moodle", render: () => signin.render({ onSignedIn, cancel: "#/account" }) };
 const ROUTES = {
-  today, courses, course, assignments, assignment, grades, calendar, news, notifications, account,
+  today, courses, course, assignments, assignment, grades, calendar, announcements, notifications, account,
   forums, forum, discussion, search, bookmarks, messages, settings, quizzes, quiz, add,
 };
 const NAV = [
   ["today", "Today"], ["courses", "Courses"], ["assignments", "Assignments"], ["quizzes", "Quizzes"], ["calendar", "Calendar"],
-  ["grades", "Grades"], ["news", "News"],
+  ["grades", "Grades"], ["announcements", "Announcements"],
 ];
 const MORE = [["search", "Search"], ["bookmarks", "Bookmarks"], ["notifications", "Notifications"], ["messages", "Messages"], ["settings", "Settings"]];
 // The list a detail page belongs to. Its number means nothing on another Moodle.
-const PARENT = { course: "courses", assignment: "assignments", quiz: "quizzes", forums: "courses", forum: "courses", discussion: "news", add: "account" };
+const PARENT = { course: "courses", assignment: "assignments", quiz: "quizzes", forums: "courses", forum: "courses", discussion: "announcements", add: "account" };
 
 const main = document.getElementById("main");
 const header = document.getElementById("header");
@@ -136,6 +136,7 @@ function endSession(options) {
 }
 
 function showSignIn(notice = "") {
+  showFont(); // signing out forgets the choice
   navigation++;
   releasePageImages();
   drawHeader("");
@@ -212,6 +213,8 @@ async function show() {
       refresh: () => { if (here()) { letGo(); show(); } },
       go: (hash) => { if (here()) location.hash = route(hash); },
       hold: (work) => { if (here()) guard = { work, address: location.hash }; else work.stop?.(); },
+      font: loadFont(),
+      setFont: (name) => { saveFont(name); showFont(); },
       // For news about a page the student has already left.
       tell: (message) => {
         if (here()) return;
@@ -230,6 +233,11 @@ async function show() {
   }
   place(content);
   if (here()) delete main.dataset.filling;
+}
+
+// The colours and spacing stay; css/app.css has the fonts for each name.
+function showFont() {
+  document.documentElement.dataset.font = loadFont();
 }
 
 function signOut(id) {
@@ -261,6 +269,7 @@ function begin() {
     history.replaceState(null, "", "#/today");
   }
   setActive(site.id);
+  showFont();
   setMoodleName(nameOf(site));
   const saved = savedFor(site);
   session = { site, client: createClient(site), saved: { ...saved, toggleMark: (mark) => {

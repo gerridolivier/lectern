@@ -10,7 +10,7 @@ import { createClient, fileAddress, flatten, READ_FUNCTIONS, WRITE_FUNCTIONS } f
 import { safeFileName } from "../../site/js/core/files.js";
 import { isTangled } from "../../site/js/core/sanitize.js";
 import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
-import { activeSite, loadSites, removeSite, savedFor, saveSite } from "../../site/js/core/storage.js";
+import { activeSite, loadSites, removeSite, savedFor, saveSite, loadFont, saveFont } from "../../site/js/core/storage.js";
 import { epoch, htmlToText, plain, positiveInt, textToHtml } from "../../site/js/core/text.js";
 import { headers } from "./serve.mjs";
 
@@ -177,6 +177,36 @@ test("several Moodles: each is signed out on its own, and the last leaves nothin
   assert.equal(savedFor(activeSite()).marks().length, 1);
   removeSite(BASE + "#7");
   assert.equal(JSON.stringify([localStorage, sessionStorage]), "[{},{}]");
+});
+
+test("the font choice stays on this device and goes with the last sign-out", () => {
+  withStorage();
+  saveSite(person(BASE), { keep: true });
+  assert.equal(loadFont(), "warm");
+  saveFont("modern");
+  assert.equal(loadFont(), "modern");
+  saveFont("url(https://evil.example)");
+  assert.equal(loadFont(), "modern");
+  localStorage.setItem("lectern:font:v1", "nonsense");
+  assert.equal(loadFont(), "warm");
+  saveFont("clear");
+  removeSite(BASE + "#7");
+  assert.equal(JSON.stringify([localStorage, sessionStorage]), "[{},{}]");
+  saveSite(person(BASE), { keep: false });
+  saveFont("clear");
+  assert.equal(JSON.stringify(localStorage), "{}", "a session-only sign-in leaves nothing behind");
+});
+
+test("every font file exists, comes with its licence and is our own copy", () => {
+  const css = readFileSync(new URL("../../site/css/app.css", import.meta.url), "utf8");
+  const files = [...css.matchAll(/url\(([^)]*)\)/g)].map((m) => m[1].replace(/"/g, ""));
+  assert.ok(files.length >= 14);
+  for (const file of files) {
+    assert.match(file, /^\.\.\/fonts\/[a-z]+-[a-z0-9-]+\.woff2$/);
+    const at = new URL(file.replace("..", "../../site"), import.meta.url);
+    assert.equal(readFileSync(at).subarray(0, 4).toString(), "wOF2");
+    assert.match(readFileSync(new URL(at.href.replace(/([a-z]+)-[^/]*$/, "$1-LICENSE.txt")), "utf8"), /SIL OPEN FONT LICENSE/);
+  }
 });
 
 test("bookmarks survive an expired sign-in but never reach another person", () => {

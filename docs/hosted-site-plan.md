@@ -131,7 +131,7 @@ the website's security is mostly about that one string.
   on our origin can read the token. Defences:
   - A strict Content-Security-Policy, sent as a response header:
     `default-src 'none'; script-src 'self'; style-src 'self';
-    connect-src https:; img-src 'self' data: blob:; frame-src blob:;
+    font-src 'self'; connect-src https:; img-src 'self' data: blob:; frame-src blob:;
     base-uri 'none'; form-action 'none'; frame-ancestors 'self'`.
     `connect-src` has to allow any HTTPS origin, because the student
     chooses their Moodle.

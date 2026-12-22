@@ -149,7 +149,7 @@ export async function render({ client, params, query, saved }) {
   return page(course?.name || "Course",
     h("p", { class: "actions" },
       h("a", { class: "tap", href: "#/courses" }, "All courses"),
-      news ? h("a", { class: "tap", href: `#/news?course=${id}` }, "Announcements") : null,
+      news ? h("a", { class: "tap", href: `#/announcements?course=${id}` }, "Announcements") : null,
       forumIds.size ? h("a", { class: "tap", href: `#/forums/${id}` }, `Forums (${forumIds.size})`) : null,
       moodleLink(course?.url, course?.name)),
     progressLine,

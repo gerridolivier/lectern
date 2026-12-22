@@ -313,6 +313,16 @@ async function run(name, part) {
     await expectChange("core_user_update_user_preferences", { "preferences[0][type]": "message_provider_x", "preferences[0][value]": "popup" }, () => page.getByRole("button", { name: "Save: message_provider_x" }).click());
     await page.getByText("didn't keep that change").waitFor();
     assert.ok(!(await page.content()).includes("calendarsecret"));
+    // A font is used at once, comes from us, and is still there after a reload.
+    for (const [name, family] of [["Easiest to read", "Atkinson Hyperlegible"], ["Warm", "Figtree"], ["Modern", "Poppins"]]) {
+      await page.getByRole("radio", { name }).check();
+      const used = await page.evaluate(async () => { await document.fonts.ready; const { fontFamily } = getComputedStyle(document.body); return [fontFamily, (await document.fonts.load(`16px ${fontFamily}`)).length]; });
+      assert.ok(used[0].replace(/"/g, "").startsWith(family) && used[1] > 0, `${name}: ${used}`);
+    }
+    await page.reload();
+    await settled(page);
+    assert.ok(await page.getByRole("radio", { name: "Modern" }).isChecked());
+    assert.match(await page.evaluate(() => getComputedStyle(document.body).fontFamily), /^"?Poppins/);
     await page.getByRole("button", { name: "Show my calendar address" }).click();
     assert.match(await page.getByLabel("Your calendar address").inputValue(), /calendarsecret/);
     await go(page, "#/account");
@@ -355,10 +365,10 @@ async function run(name, part) {
     await wait((b) => b.get("wsfunction") === "mod_quiz_get_user_attempts", "#/quizzes", () => main.getByText("Checking…").first().waitFor(),
       async () => assert.equal(await main.getByText("Checking…").count(), 0));
     await wait((b) => /submission_status|user_attempts/.test(b.get("wsfunction")), "#/today", async () => {
-      await main.getByRole("link", { name: "All news" }).waitFor();
+      await main.getByRole("link", { name: "All announcements" }).waitFor();
       await main.getByText("Checking your work…").waitFor();
     }, async () => assert.equal(await main.getByText("Checking your work…").count(), 0));
-    await wait((b) => b.get("wsfunction") === "mod_forum_get_forum_discussions", "#/news", () => main.getByText("Loading announcements…").waitFor(),
+    await wait((b) => b.get("wsfunction") === "mod_forum_get_forum_discussions", "#/announcements", () => main.getByText("Loading announcements…").waitFor(),
       async () => assert.equal(await main.getByText("Loading announcements…").count(), 0));
   }
 
@@ -687,7 +697,7 @@ async function run(name, part) {
   const saved = await stored(page);
   assert.ok(saved.includes(TOKEN) && !saved.includes("neverstored") && !saved.includes("right"));
 
-  const routes = ["today", "courses", "course/101", "course/102", "assignments", "grades", "calendar", "news", "news?course=101", "notifications", "account", "assignment/21", "forums/101", "forum/701", "discussion/801", "search?q=lab", "bookmarks", "calendar?show=assignments", "messages", "messages/44", "settings", "quizzes", "quiz/31"];
+  const routes = ["today", "courses", "course/101", "course/102", "assignments", "grades", "calendar", "announcements", "announcements?course=101", "notifications", "account", "assignment/21", "forums/101", "forum/701", "discussion/801", "search?q=lab", "bookmarks", "calendar?show=assignments", "messages", "messages/44", "settings", "quizzes", "quiz/31"];
   const sweep = async (page, sizes) => { for (const [width, colorScheme] of sizes) {
     await page.setViewportSize({ width, height: 850 });
     await page.emulateMedia({ colorScheme });

@@ -1,5 +1,5 @@
-// Signed-in Moodles, and what the student saved on this device (bookmarks and
-// which course sections were open). Each sign-in lives in localStorage ("keep
+// Signed-in Moodles, and what the student saved on this device (bookmarks,
+// which course sections were open and the font). Each sign-in lives in localStorage ("keep
 // me signed in") or sessionStorage (this tab only; browsers may still restore
 // a closed tab, so signing out is what really removes it). Moodle's own data
 // is never stored.
@@ -11,6 +11,7 @@ const ACTIVE = "lectern:active:v1";
 const SIGNAL = "lectern:signed-out";
 const MARKS = "lectern:marks:v1:";
 const OPEN = "lectern:open:v1:";
+const FONT = "lectern:font:v1";
 const MAX_MARKS = 500;
 const MAX_COURSES = 100;
 export const TOKEN = /^[a-zA-Z0-9]{32,128}$/;
@@ -47,6 +48,24 @@ const readSites = (store) => [readJson(store, KEY)].flat().map(valid).filter(Boo
 function writeSites(store, sites) {
   if (sites.length) store.setItem(KEY, JSON.stringify(sites.map(({ id, ...site }) => site)));
   else store.removeItem(KEY);
+}
+
+// The first is the default. Signing out of the last Moodle forgets the choice.
+export const FONTS = ["warm", "clear", "modern"];
+
+export function loadFont() {
+  const saved = sessionStorage.getItem(FONT) ?? localStorage.getItem(FONT);
+  return FONTS.includes(saved) ? saved : FONTS[0];
+}
+
+export function saveFont(name) {
+  if (!FONTS.includes(name)) return;
+  for (const store of stores()) store.removeItem(FONT);
+  // A session-only sign-in leaves no trace outside its tab.
+  const store = readSites(localStorage).length ? localStorage : sessionStorage;
+  try {
+    store.setItem(FONT, name);
+  } catch { /* storage is full or off: the page still works */ }
 }
 
 // This tab's copy wins when a Moodle is in both stores.

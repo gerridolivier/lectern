@@ -78,7 +78,7 @@ function latest({ items, problems: notes }) {
         h("h3", {}, post.title),
         h("p", { class: "meta" }, h("span", {}, post.courseName), post.time ? when(post.time) : null),
         h("p", { class: "actions" }, h("a", { class: "tap", href: `#/discussion/${post.id}`, "aria-label": `Read: ${post.title}` }, "Read"), moodleLink(post.url, post.title))))),
-    h("p", {}, h("a", { class: "button", href: "#/news" }, "All news")),
+    h("p", {}, h("a", { class: "button", href: "#/announcements" }, "All announcements")),
   ];
 }
 
