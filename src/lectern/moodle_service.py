@@ -108,23 +108,27 @@ def update_user_preferences(preferences: list[dict[str, str]], instance: str = D
     values — preference names follow Moodle's internal notification-provider
     naming (e.g. 'message_provider_mod_forum_posts_enabled').
 
-    Returns 'applied' (confirmed written) and 'rejected' (silently dropped by
-    Moodle) — always check 'rejected' before telling the user it worked."""
+    Returns 'applied' (confirmed written), 'unchanged' (already had that value)
+    and 'rejected' (silently dropped by Moodle) — always check 'rejected' before telling the user it worked."""
     client = get_instance(instance)
+    before = {p["name"]: p["value"] for p in get_user_preferences(instance)}
     payload = [{"type": p["name"], "value": p["value"]} for p in preferences]
     client.call("core_user_update_user_preferences", userid=client.userid, preferences=payload)
 
     # Moodle silently ignores names outside its allowed set, so confirm by
     # reading back rather than assuming the write landed.
     after = {p["name"]: p["value"] for p in get_user_preferences(instance)}
-    applied, rejected = [], []
+    applied, unchanged, rejected = [], [], []
     for p in preferences:
         actual = after.get(p["name"])
-        if str(actual) == str(p["value"]):
+        if str(actual) == str(p["value"]) == str(before.get(p["name"])):
+            # The read-back can't tell a landed write from an ignored one here.
+            unchanged.append({"name": p["name"], "value": actual})
+        elif str(actual) == str(p["value"]):
             applied.append({"name": p["name"], "value": actual})
         else:
             rejected.append({"name": p["name"], "requested": p["value"], "actual": actual})
-    result: dict[str, Any] = {"applied": applied, "rejected": rejected}
+    result: dict[str, Any] = {"applied": applied, "unchanged": unchanged, "rejected": rejected}
     if rejected:
         result["note"] = (
             "Moodle ignored the 'rejected' names — they are not settable via this API. "
@@ -582,6 +586,18 @@ def grade_status(item: dict[str, Any], review_checked: str | None) -> str:
     return f"No mark found in {where}. {detail[0].upper()}{detail[1:]}."
 
 
+def grade_label(formatted: Any) -> str | None:
+    """Moodle's formatted mark, but only when it says more than the number does.
+
+    "24.00" repeats graderaw on every row. "Present" or "B+" is the only
+    readable form of a scale or letter mark, whose graderaw is just an index.
+    """
+    text = html_to_text(formatted) or ""
+    if not text or text == "-" or re.fullmatch(r"-?[\d\s.,]+%?", text):
+        return None
+    return text
+
+
 def get_grades(
     course_id: Any = None, graded_only: bool = False, check_quizzes: bool = True,
     instance: str = DEFAULT_INSTANCE,
@@ -639,11 +655,12 @@ def get_grades(
                     "itemname": name,
                     "itemtype": item.get("itemtype"),
                     "graderaw": item.get("graderaw"),
-                    "gradeformatted": item.get("gradeformatted"),
                     "percentageformatted": item.get("percentageformatted"),
                     "out_of": item.get("grademax"),
                     "feedback": html_to_text(item.get("feedback")),
                 }
+                if label := grade_label(item.get("gradeformatted")):
+                    row["gradeformatted"] = label
                 if item.get("graderaw") is None:
                     unmarked.append((row, item))
                 grades.append(row)
@@ -889,8 +906,11 @@ def get_todo(
 
     include_overdue_days also surfaces items whose deadline has already
     passed but which were never submitted (flagged 'overdue'), since those
-    usually matter more than upcoming ones. Items with no due date set are
-    skipped to avoid listing every ungraded activity forever."""
+    usually matter more than upcoming ones. An older assignment still appears
+    while its cut-off date is ahead, because it can still be handed in late.
+    'closed' means it can no longer be handed in; closed items are not counted
+    as overdue. Items with no due date set are skipped to avoid listing every
+    ungraded activity forever."""
     client = get_instance(instance)
     names = course_names(client)
     course_ids = list(names)
@@ -900,7 +920,8 @@ def get_todo(
     items: list[dict[str, Any]] = []
     warnings: list[str] = []
 
-    def entry(kind, cid, iid, name, due, url, done_known):
+    def entry(kind, cid, iid, name, due, url, done_known, closes):
+        closed = bool(closes and closes < now)
         return {
             "type": kind,
             "id": iid,
@@ -908,7 +929,9 @@ def get_todo(
             "course_id": cid,
             "name": name,
             "due": fmt_time(due),
-            "overdue": bool(due and due < now),
+            "overdue": bool(due and due < now) and not closed,
+            "closed": closed,
+            "closes": fmt_time(closes),
             "url": url,
             "status_known": done_known,
         }
@@ -942,7 +965,12 @@ def get_todo(
         qdata_list = list_q_future.result()
 
     assigns = [a for c in data.get("courses", []) for a in c.get("assignments", [])]
-    due_soon = [a for a in assigns if a.get("duedate") and start <= a["duedate"] <= end]
+    # A passed due date is not the end: work is accepted until the cut-off.
+    due_soon = [
+        a for a in assigns
+        if a.get("duedate") and a["duedate"] <= end
+        and (a["duedate"] >= start or (a.get("cutoffdate") or 0) > now)
+    ]
     quizzes = [q for q in qdata_list if q.get("timeclose") and start <= q["timeclose"] <= end]
 
     # Single fan-out for all per-item state calls. Both phases share the
@@ -972,6 +1000,7 @@ def get_todo(
         if kind == "assign":
             a = source
             state = payload
+            due, closes = a.get("duedate"), a.get("cutoffdate") or 0
             if isinstance(state, Exception):
                 warnings.append(f"assignment {a.get('name')!r}: {state}")
                 known = False
@@ -980,15 +1009,20 @@ def get_todo(
                 if sub.get("status") == "submitted":
                     continue  # already handed in
                 known = True
+                # A personal extension moves both dates for this student.
+                extension = (state.get("lastattempt") or {}).get("extensionduedate") or 0
+                due = max(due, extension)
+                closes = max(closes, extension) if closes else 0
             items.append(
                 entry(
                     "assignment",
                     a.get("course"),
                     a.get("id"),
                     a.get("name"),
-                    a.get("duedate"),
+                    due,
                     f"{client.base_url}/mod/assign/view.php?id={a.get('cmid')}" if a.get("cmid") else None,
                     known,
+                    closes,
                 )
             )
         else:
@@ -998,8 +1032,14 @@ def get_todo(
                 warnings.append(f"quiz {q.get('name')!r}: {att}")
                 known = False
             else:
-                if any(x.get("state") == "finished" for x in att.get("attempts", [])):
+                taken = att.get("attempts", [])
+                if any(x.get("state") == "finished" for x in taken):
                     continue  # already attempted
+                # An abandoned attempt can't be resumed. The quiz is only still
+                # to do if it is open and allows another attempt (0 = no limit).
+                used_up = q.get("attempts") and len(taken) >= q["attempts"]
+                if taken and all(x.get("state") == "abandoned" for x in taken) and (used_up or q["timeclose"] < now):
+                    continue
                 known = True
             items.append(
                 entry(
@@ -1012,6 +1052,7 @@ def get_todo(
                     if q.get("coursemodule")
                     else None,
                     known,
+                    q.get("timeclose"),
                 )
             )
 
@@ -1021,6 +1062,7 @@ def get_todo(
         "counts": {
             "total": len(items),
             "overdue": sum(1 for i in items if i["overdue"]),
+            "closed": sum(1 for i in items if i["closed"]),
             "assignments": sum(1 for i in items if i["type"] == "assignment"),
             "quizzes": sum(1 for i in items if i["type"] == "quiz"),
         },
@@ -1030,8 +1072,8 @@ def get_todo(
     return result
 
 
-def snippet(text: str, needle: str, width: int = 160) -> str:
-    pos = text.lower().find(needle)
+def snippet(text: str, pos: int, width: int = 160) -> str:
+    """About `width` characters around `pos`; the start when pos is negative."""
     if pos < 0:
         return text[:width].strip()
     start = max(0, pos - width // 3)
@@ -1074,12 +1116,18 @@ def search_courses(
     # "total", which reads as "this is everything". Track what was missed.
     warnings: list[str] = []
 
+    def anchor(text: str) -> int:
+        """Where to cut the snippet: the term that occurs least in this text."""
+        found = [m for m in ([x.start() for x in pat.finditer(text.lower())] for pat in patterns) if m]
+        return min(found, key=len)[0] if found else -1
+
     def add(cname, cid, kind, name, body, url):
         haystack = f"{name}\n{body or ''}"
         flat = html_to_text(haystack).lower()
         if not all(pat.search(flat) for pat in patterns):
             return
         title = (name or "").lower()
+        shown = html_to_text(body) or name
         in_title = sum(1 for pat in patterns if pat.search(title))
         hits.append(
             {
@@ -1087,7 +1135,7 @@ def search_courses(
                 "course_id": cid,
                 "type": kind,
                 "name": name,
-                "snippet": snippet(html_to_text(body) or name, terms[0]),
+                "snippet": snippet(shown, anchor(shown)),
                 "url": url,
                 "_score": in_title * 10 + sum(len(pat.findall(flat)) for pat in patterns),
             }
@@ -1238,10 +1286,16 @@ def get_forum_discussions(forum_id: int, instance: str = DEFAULT_INSTANCE) -> li
     ]
 
 
-def get_discussion_posts(discussion_id: int, instance: str = DEFAULT_INSTANCE) -> list[dict[str, Any]]:
-    """Get all posts in a forum discussion thread, including message text."""
+def get_discussion_posts(
+    discussion_id: int, instance: str = DEFAULT_INSTANCE, limit: Optional[int] = None
+) -> list[dict[str, Any]]:
+    """Posts in a forum discussion thread, including message text. With `limit`,
+    only the newest `limit` posts, newest first."""
     client = get_instance(instance)
     data = client.call("mod_forum_get_discussion_posts", discussionid=discussion_id)
+    posts = data.get("posts", [])
+    if limit is not None:
+        posts = sorted(posts, key=lambda p: p.get("timecreated") or 0, reverse=True)[: max(int(limit), 1)]
     return [
         {
             "id": p.get("id"),
@@ -1250,12 +1304,15 @@ def get_discussion_posts(discussion_id: int, instance: str = DEFAULT_INSTANCE) -
             "author": p.get("author", {}).get("fullname"),
             "timecreated": fmt_time(p.get("timecreated")),
         }
-        for p in data.get("posts", [])
+        for p in posts
     ]
 
 
-def get_announcements(course_id: int, instance: str = DEFAULT_INSTANCE) -> list[dict[str, Any]]:
-    """Get announcement posts for a course (shortcut for the course's 'news' forum discussions)."""
+def get_announcements(
+    course_id: int, instance: str = DEFAULT_INSTANCE, limit: Optional[int] = None
+) -> list[dict[str, Any]]:
+    """Get announcement posts for a course (shortcut for the course's 'news' forum
+    discussions). With `limit`, only the newest `limit`, newest first."""
     client = get_instance(instance)
     forums = client.call("mod_forum_get_forums_by_courses", courseids=[course_id])
     news_forums = [f for f in forums if f.get("type") == "news"]
@@ -1263,8 +1320,12 @@ def get_announcements(course_id: int, instance: str = DEFAULT_INSTANCE) -> list[
         return []
     forum_id = news_forums[0]["id"]
     data = client.call("mod_forum_get_forum_discussions", forumid=forum_id)
+    discussions = data.get("discussions", [])
+    if limit is not None:
+        # Sorted here because Moodle lists pinned discussions first, whatever their age.
+        discussions = sorted(discussions, key=lambda d: d.get("timemodified") or 0, reverse=True)[: max(int(limit), 1)]
     results = []
-    for d in data.get("discussions", []):
+    for d in discussions:
         results.append(
             {
                 "id": d.get("discussion"),
@@ -2948,7 +3009,7 @@ def get_study_load(days: int = 14, instance: str = DEFAULT_INSTANCE) -> dict[str
     now = int(time.time())
     items = todo["outstanding"]
     overdue = [i for i in items if i.get("overdue")]
-    upcoming = [i for i in items if not i.get("overdue")]
+    upcoming = [i for i in items if not i.get("overdue") and not i.get("closed")]
     next7 = [i for i in upcoming if _outstanding_epoch(i) <= now + 7 * 86400]
     next14 = [i for i in upcoming if _outstanding_epoch(i) <= now + 14 * 86400]
     ungraded: Counter[str] = Counter()

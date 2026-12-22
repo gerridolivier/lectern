@@ -210,7 +210,7 @@
   }
   function formatWhen(t) {
     if (!t) return "";
-    const rel = t.relative, iso = t.iso ? t.iso.replace("T", " ") : "";
+    const rel = t.relative, iso = t.iso ? t.iso.slice(0, 16).replace("T", " ") : "";
     return rel && iso ? `${iso} (${rel})` : rel || iso;
   }
 
@@ -288,6 +288,7 @@
 
   function bucket(item, now) {
     const due = item.epoch * 1000;
+    if (item.closed) return "No longer accepted";
     if (item.overdue || due < now) return "Overdue";
     const endOfToday = new Date(); endOfToday.setHours(23, 59, 59, 999);
     if (due <= endOfToday.getTime()) return "Today";
@@ -305,7 +306,7 @@
     const seen = new Set();
     for (const t of todo.outstanding || []) {
       seen.add(t.url);
-      items.push({ name: t.name, course: t.course, url: t.url, epoch: t.due && t.due.epoch, when: t.due, overdue: t.overdue, kind: t.type });
+      items.push({ name: t.name, course: t.course, url: t.url, epoch: t.due && t.due.epoch, when: t.due, overdue: t.overdue, closed: t.closed, kind: t.type });
     }
     for (const d of deadlines) {
       if (seen.has(d.url)) continue;
@@ -315,7 +316,7 @@
     if (!dated.length) return h("p", { class: "muted" }, "Nothing due in the next two weeks.");
     const now = Date.now();
     const out = [];
-    for (const name of ["Overdue", "Today", "This week", "Later"]) {
+    for (const name of ["Overdue", "Today", "This week", "Later", "No longer accepted"]) {
       const group = dated.filter((i) => bucket(i, now) === name);
       if (!group.length) continue;
       out.push(h("h2", null, `${name} (${group.length})`));
@@ -369,7 +370,7 @@
       const seen = new Set();
       for (const t of todo.outstanding || []) {
         seen.add(t.url);
-        items.push({ name: t.name, course: t.course, url: t.url, epoch: t.due && t.due.epoch, when: t.due, overdue: t.overdue, kind: t.type });
+        items.push({ name: t.name, course: t.course, url: t.url, epoch: t.due && t.due.epoch, when: t.due, overdue: t.overdue, closed: t.closed, kind: t.type });
       }
       for (const d of deadlines) {
         if (seen.has(d.url)) continue;
@@ -382,7 +383,7 @@
       }
       const now = Date.now();
       const out = [];
-      for (const name of ["Overdue", "Today", "This week", "Later"]) {
+      for (const name of ["Overdue", "Today", "This week", "Later", "No longer accepted"]) {
         const group = dated.filter((i) => bucket(i, now) === name);
         if (!group.length) continue;
         out.push(h("h2", null, `${name} (${group.length})`));

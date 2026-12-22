@@ -1,44 +1,61 @@
 """Resolves saved Moodle connections and environment-variable fallbacks.
 
-Add a new instance (e.g. college) just by adding two env vars:
+Add a new instance (e.g. college) by adding two lines to .env:
     COLLEGE_BASE_URL=https://college.example.edu
     COLLEGE_TOKEN=...
-No code changes needed.
+In the process environment the same pair needs a MOODLE_ prefix
+(MOODLE_COLLEGE_BASE_URL, MOODLE_COLLEGE_TOKEN).
 """
 from __future__ import annotations
 
 import hashlib
 import os
+from collections.abc import Mapping
 from threading import Lock
 from urllib.parse import urlsplit
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, find_dotenv, load_dotenv
 
 from .moodle_client import MoodleClient
 from . import sites
 
-load_dotenv()
+_ENV_PREFIX = "MOODLE_"
+_ENV_FILE = find_dotenv()
+_ENV_FILE_VALUES = dotenv_values(_ENV_FILE) if _ENV_FILE else {}
+# Read before load_dotenv, which copies the file into os.environ.
+_PROCESS_ENV = dict(os.environ)
+load_dotenv(_ENV_FILE)
 
 
-def _discover() -> dict[str, MoodleClient]:
+def _discover(env_file: Mapping[str, str | None], environ: Mapping[str, str]) -> dict[str, MoodleClient]:
+    """Moodle connections from .env and the process environment.
+
+    The process environment belongs to every program on the machine. An
+    unrelated pair such as GITLAB_BASE_URL and GITLAB_TOKEN must never become a
+    Moodle site, because using it would send that secret as a Moodle token. So
+    only MOODLE_ names count there; the prefix is dropped from the site's name.
+    """
+    values = dict(env_file)
+    values.update({k[len(_ENV_PREFIX):]: v for k, v in environ.items() if k.startswith(_ENV_PREFIX)})
     instances: dict[str, MoodleClient] = {}
-    base_url_keys = [k for k in os.environ if k.endswith("_BASE_URL")]
-    for key in base_url_keys:
+    for key in values:
+        if not key.endswith("_BASE_URL"):
+            continue
         prefix = key[: -len("_BASE_URL")]
         token_key = f"{prefix}_TOKEN"
         private_token_key = f"{prefix}_PRIVATE_TOKEN"
-        base_url = os.environ.get(key)
-        token = os.environ.get(token_key)
+        base_url = values.get(key)
+        token = values.get(token_key)
         if not base_url or not token:
             continue
         name = prefix.lower()
         instances[name] = MoodleClient(
-            name=name, base_url=base_url, token=token, private_token=os.environ.get(private_token_key)
+            name=name, base_url=base_url, token=token, private_token=values.get(private_token_key)
         )
     return instances
 
 
-_INSTANCES = _discover()
+_INSTANCES = _discover(_ENV_FILE_VALUES, _PROCESS_ENV)
 _CONNECTED: dict[str, MoodleClient] = {}
 _CONNECTION_LOCK = Lock()
 

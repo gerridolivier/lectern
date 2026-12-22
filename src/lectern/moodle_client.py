@@ -22,6 +22,9 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 TOKEN_EXPIRY_ERRORCODES = {"invalidtoken", "accessexception", "invalidtokenempty"}
 
 
+# Large enough for lecture slides and scans, small enough to hold in memory.
+MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
+
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
@@ -185,8 +188,17 @@ class MoodleClient:
                 f"{f':{want.port}' if want.port else ''}."
             )
         try:
-            resp = self._http.get(file_url, params={"token": self.token}, timeout=60)
-            resp.raise_for_status()
+            with self._http.stream("GET", file_url, params={"token": self.token}, timeout=60) as resp:
+                resp.raise_for_status()
+                # Counted as it arrives: Content-Length can be absent or wrong.
+                content = bytearray()
+                for chunk in resp.iter_bytes():
+                    content += chunk
+                    if len(content) > MAX_DOWNLOAD_BYTES:
+                        raise MoodleError(
+                            "filetoolarge",
+                            f"{_redact(file_url)} is larger than {MAX_DOWNLOAD_BYTES // 1024 ** 2} MB. Open it in Moodle instead.",
+                        )
         except httpx.HTTPStatusError as exc:
             # httpx puts the full request URL in the message, and the token is
             # a query param — so the default error text leaks it into the
@@ -197,4 +209,4 @@ class MoodleClient:
             ) from None
         except httpx.HTTPError as exc:
             raise MoodleError("downloadfailed", f"{type(exc).__name__} downloading {_redact(file_url)}") from None
-        return resp.content
+        return bytes(content)

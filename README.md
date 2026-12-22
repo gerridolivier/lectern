@@ -61,7 +61,9 @@ There are two ways to add a site:
   site.
 - **`.env` fallback:** for developers, `<INSTANCE>_BASE_URL` and
   `<INSTANCE>_TOKEN` pairs in `.env` are auto-loaded into the sites
-  list at startup. This is the legacy path; new users should use
+  list at startup. Pairs set in the process environment instead need
+  a `MOODLE_` prefix (`MOODLE_<INSTANCE>_BASE_URL`), so other programs'
+  tokens are never mistaken for a Moodle site. This is the legacy path; new users should use
   `/setup`.
 
 ## Setup
