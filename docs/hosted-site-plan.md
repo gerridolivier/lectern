@@ -26,7 +26,8 @@ dashboard. It should feel as simple as the Moodle app.
 
 ## Status
 
-Phases 0 and 1 are built: sign-in and the read-only pages, in
+Phases 0 and 1 are built, and the small actions from phase 3 (stars, marking
+things done, polls, forum posts, messages, settings), in
 [`site/`](../site/README.md). [Hosting instructions](deploy-site.md) cover
 Cloudflare and a VPS. Phase 2 (quizzes and assignments) is next.
 
@@ -50,9 +51,9 @@ What changed from the plan below:
   into an HTML string, and Trusted Types blocks any code that tries. Quiz
   questions need Moodle's own markup and will still use sandboxed frames.
 - **Moodle's data** is kept in memory only, never in browser storage.
-- **Writes are impossible for now:** the client refuses any Moodle function
-  that isn't on a short read-only list.
-- **One Moodle at a time.** Switching means signing out first.
+- **Two fixed lists of Moodle functions:** one that reads and one that
+  changes something. The client refuses everything else. Changes are sent
+  only from a click, once, and are never retried.
 
 ## What has been verified (2026-12-21)
 
