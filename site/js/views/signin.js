@@ -5,14 +5,51 @@ import { explain } from "../core/errors.js";
 import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, signInWithPassword } from "../core/signin.js";
 import { saveSite } from "../core/storage.js";
 
+// The sign-in page's header button and the window it opens.
+export function help() {
+  const dialog = h("dialog", { class: "bloom-dialog", "aria-labelledby": "help-title" },
+    h("button", { type: "button", class: "dialog-close", "aria-label": "Close help", onclick: () => dialog.close() }, "×"),
+    h("span", { class: "dialog-flower", "aria-hidden": "true" }, "✿"),
+    h("p", { class: "eyebrow" }, "A little guidance"),
+    h("h2", { id: "help-title" }, "You’re in the right place."),
+    h("p", {}, "Start with the address of your Moodle site. Lectern then shows you how to sign in there."),
+    h("p", {}, "If your university has its own sign-in page, you’ll sign in on that page, then copy a link from Moodle and paste it into Lectern. Keep that link private, because it works like a password."),
+    h("p", {}, "Your site must allow the Moodle app. If it doesn’t, Lectern can’t connect to it."),
+    h("button", { type: "button", class: "primary", onclick: () => dialog.close() }, "Got it, thank you"));
+  return [
+    h("button", { type: "button", class: "help-button", onclick: () => dialog.showModal() },
+      h("span", { class: "help-icon", "aria-hidden": "true" }, "?"), "Need a hand?"),
+    dialog,
+  ];
+}
+
+// A sign-in option that doesn't work yet.
+const soon = (id, title, description) => h("label", { class: "method-option" },
+  h("input", { type: "radio", name: "method", disabled: true, "aria-describedby": `${id}-description` }),
+  h("span", { class: `method-icon ${id}` }, h("img", { src: `img/${id}.svg`, alt: "", width: 21, height: 21 })),
+  h("span", { class: "method-copy" },
+    h("span", { class: "method-title" }, title, " ", h("span", { class: "availability" }, "Coming soon")),
+    h("span", { class: "method-description", id: `${id}-description` }, description)),
+  h("span", { class: "radio-indicator", "aria-hidden": "true" }));
+
 export function render({ notice, onSignedIn }) {
-  const card = h("section", { class: "connection-card" });
-  const page = h("div", { class: "welcome-layout" },
-    h("section", { class: "welcome-story" },
-      h("h1", {}, "Your Moodle, ", h("em", {}, "made calmer.")),
-      h("p", { class: "welcome-copy" }, "Your deadlines, marks and course files in one quiet place. Lectern runs in your browser and talks straight to your Moodle. We never see your password, your sign-in or your work."),
-      h("img", { class: "garden", src: "img/bloom-garden.svg", alt: "" })),
-    card);
+  const card = h("div", {});
+  const page = h("div", { class: "signin" },
+    h("img", { class: "corner-blossoms", src: "img/bloom-branch.svg", alt: "" }),
+    h("div", { class: "welcome-layout" },
+      h("section", { class: "welcome-story" },
+        h("p", { class: "eyebrow" }, "A softer start to your study day"),
+        h("h1", {}, "Your studies,", h("br"), " in ", h("em", {}, "full bloom.")),
+        h("p", { class: "welcome-copy" },
+          h("span", { class: "copy-desktop" }, "Your courses, deadlines, and little wins.", h("br"), "All together, with a little room to breathe."),
+          h("span", { class: "copy-mobile" }, "Your courses. Your pace. A fresh start.")),
+        h("div", { class: "garden-wrap" },
+          h("span", { class: "garden-spark spark-one", "aria-hidden": "true" }, "✧"),
+          h("img", { class: "garden", src: "img/bloom-garden.svg", alt: "", width: 600, height: 440 }),
+          h("span", { class: "garden-spark spark-two", "aria-hidden": "true" }, "✦"),
+          h("p", { class: "garden-note" }, "One small step. A fresh beginning."))),
+      h("section", { class: "connection-card" }, card,
+        h("p", { class: "reassurance" }, "Lectern runs in your browser and talks straight to your Moodle. We never see your password, your sign-in or your work."))));
 
   // Runs a step with the form locked, and shows any failure in place. `work`
   // returns what to do next, which is dropped if the student has moved on: a
@@ -61,14 +98,21 @@ export function render({ notice, onSignedIn }) {
   function askAddress(message = "") {
     show(
       message && h("div", { class: "notice", role: "status" }, message),
-      h("h2", {}, "What's your Moodle address?"),
-      h("p", { class: "muted" }, "Copy it from your browser when Moodle is open. Any page will do."),
-      form(field("Moodle address", { name: "address", type: "text", inputmode: "url", autocomplete: "url", autocapitalize: "none", spellcheck: "false", placeholder: "moodle.example.edu" }),
+      h("h2", {}, "Connect your Moodle account"),
+      h("p", { class: "muted" }, "Enter the Moodle site you use for your courses."),
+      form([
+        field("Moodle site address", { name: "address", type: "text", inputmode: "url", autocomplete: "url", autocapitalize: "none", spellcheck: "false", placeholder: "https://moodle.example.edu", "aria-describedby": "address-hint" }),
+        h("p", { class: "field-hint", id: "address-hint" }, "Copy it from your browser when Moodle is open. Any page will do."),
+      ],
         "Continue", async (node) => {
           const base = normaliseAddress(node.elements.address.value);
           const { mode } = await lookUpSite(base);
           return () => (mode === "browser" ? askBrowser(base) : askPassword(base, mode === "unknown"));
-        }));
+        }),
+      h("fieldset", { class: "connection-methods" },
+        h("legend", {}, "More sign-in options"),
+        soon("automatic", "Connect automatically", "Let your browser bring you back here."),
+        soon("qr", "Use a QR code", "Scan or import a Moodle login code.")));
   }
 
   function askPassword(base, offerBrowser) {

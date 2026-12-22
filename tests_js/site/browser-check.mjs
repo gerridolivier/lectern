@@ -130,7 +130,7 @@ async function run(name) {
   };
   const stored = (page) => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
   const address = async (page, value) => {
-    await page.getByLabel("Moodle address").fill(value);
+    await page.getByLabel("Moodle site address").fill(value);
     await page.getByRole("button", { name: "Continue" }).click();
   };
 
@@ -143,8 +143,20 @@ async function run(name) {
 
   const { context, page } = await open();
   await page.goto(site + "/?site=https://evil.example#/today?site=https://evil.example");
-  assert.equal(await page.getByLabel("Moodle address").inputValue(), "", "address must never be prefilled from a link");
-  if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: `${shots}/${name}-signin.png`, fullPage: true }); }
+  assert.equal(await page.getByLabel("Moodle site address").inputValue(), "", "address must never be prefilled from a link");
+  if (shots) mkdirSync(shots, { recursive: true });
+  for (const [width, colorScheme] of [[360, "dark"], [360, "light"], [820, "light"], [1200, "dark"], [1200, "light"]]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.emulateMedia({ colorScheme });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `sign-in overflows at ${width}px`);
+    assert.ok(await page.evaluate(() => [...document.images].every((i) => i.complete && i.naturalWidth)), "sign-in pictures load");
+    if (shots) await page.screenshot({ path: `${shots}/${name}-signin-${width}-${colorScheme}.png`, fullPage: true });
+  }
+  await page.getByRole("button", { name: "Need a hand?" }).click();
+  await page.getByRole("dialog").getByText("right place").waitFor();
+  if (shots) await page.screenshot({ path: `${shots}/${name}-help.png` });
+  await page.getByRole("button", { name: "Got it, thank you" }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await address(page, "http://moodle.example.edu");
   await page.getByText("only connects over HTTPS").waitFor();
   await address(page, BASE + "/course/view.php?id=4");
@@ -247,7 +259,7 @@ async function run(name) {
   await other.goto(site + "/#/account");
   await other.getByRole("button", { name: "Sign out" }).click();
   await other.getByText("You're signed out").waitFor();
-  await page.getByLabel("Moodle address").waitFor();
+  await page.getByLabel("Moodle site address").waitFor();
   assert.equal(await stored(page), "[{},{}]", "sign-out leaves nothing behind");
   await context.close();
 
@@ -284,7 +296,7 @@ async function run(name) {
   await twin.locator(".nav").waitFor();
   await go(race.page, "#/account");
   await race.page.getByRole("button", { name: "Sign out" }).click();
-  await twin.getByLabel("Moodle address").waitFor();
+  await twin.getByLabel("Moodle site address").waitFor();
   assert.equal(await stored(twin), "[{},{}]");
   await race.context.close();
 

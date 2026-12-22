@@ -36,9 +36,14 @@ function brand() {
   return h("a", { class: "brand", href: "#/today" }, h("img", { src: "img/icon.svg", alt: "", width: 32, height: 32 }), "Lectern");
 }
 
+function signInBrand() {
+  return h("a", { class: "brand", href: "#/today" }, h("img", { src: "img/flower.svg", alt: "", width: 40, height: 40 }),
+    h("span", {}, "Lectern", h("span", { class: "brand-dot", "aria-hidden": "true" }, ".")));
+}
+
 function drawHeader(current) {
-  header.replaceChildren(h("div", { class: "header-row" },
-    brand(),
+  header.replaceChildren(h("div", { class: session ? "header-row" : "header-row signin-header" },
+    session ? brand() : [signInBrand(), signin.help()],
     session && h("nav", { class: "nav", "aria-label": "Pages" }, NAV.map(([name, label]) =>
       h("a", { href: `#/${name}`, "aria-current": (name === current || (name === "courses" && current === "course")) && "page" }, label))),
     session && h("a", { class: "account-link", href: "#/account", "aria-current": current === "account" && "page" },
