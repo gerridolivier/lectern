@@ -17,5 +17,8 @@ sites/*.json
 .DS_Store
 node_modules/
 
+# Where this copy reports its visit count (docs/deploy-site.md)
+site/visits.txt
+
 # Cloudflare publishing tool
 .wrangler/

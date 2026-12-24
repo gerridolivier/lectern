@@ -25,7 +25,9 @@ ever serves these files.
    rebuilds it from an allow-list. `innerHTML` and friends are banned and
    Trusted Types blocks them.
 4. **No third-party anything**: no CDN, analytics or npm packages in `site/`, and
-   nothing loads from another site. The fonts in `fonts/` are our own copies,
+   nothing loads from another site. The one thing sent elsewhere is the visit
+   count in `js/core/visits.js`: a random id that changes daily, and only if the
+   host has a `visits.txt`. Never add anything else to it. The fonts in `fonts/` are our own copies,
    under the SIL Open Font License. No inline scripts or styles, no `style="..."` attributes.
 5. **Files are downloaded, never opened on our origin.** A blob page would
    run with access to the token. The one exception is `previewPdf()` in
@@ -36,8 +38,8 @@ ever serves these files.
 6. **Nothing from the address bar is trusted.** Ids are parsed as positive
    integers. The Moodle address is never prefilled from a link.
 7. **Moodle responses are kept in memory only**, never written to storage.
-   Storage holds the sign-ins, bookmarks, which course sections were open
-   and the font.
+   Storage holds the sign-ins, bookmarks, which course sections were open,
+   the font and the day's visit id.
    Signing out removes them for that Moodle.
 8. **Every link names its Moodle** (`?m=`). Course 5 on one Moodle is not
    course 5 on another, so a link for a Moodle that isn't signed in opens
