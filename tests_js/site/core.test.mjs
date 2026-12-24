@@ -10,7 +10,7 @@ import { createClient, fileAddress, flatten, READ_FUNCTIONS, WRITE_FUNCTIONS } f
 import { safeFileName } from "../../site/js/core/files.js";
 import { isTangled } from "../../site/js/core/sanitize.js";
 import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
-import { activeSite, loadSites, removeSite, savedFor, saveSite, loadFont, saveFont } from "../../site/js/core/storage.js";
+import { activeSite, loadSites, removeSite, savedFor, saveSite, loadFont, loadTheme, saveFont, saveTheme } from "../../site/js/core/storage.js";
 import { epoch, htmlToText, plain, positiveInt, textToHtml } from "../../site/js/core/text.js";
 import { countVisits, mayCount, visitId } from "../../site/js/core/visits.js";
 import { headers } from "./serve.mjs";
@@ -180,6 +180,18 @@ test("several Moodles: each is signed out on its own, and the last leaves nothin
   assert.equal(JSON.stringify([localStorage, sessionStorage]), "[{},{}]");
 });
 
+test("light unless the student picks other colours", () => {
+  withStorage();
+  saveSite(person(BASE), { keep: true });
+  assert.equal(loadTheme(), "light");
+  for (const name of ["dark", "device", "light"]) { saveTheme(name); assert.equal(loadTheme(), name); }
+  saveTheme("dark");
+  saveTheme("neon");
+  assert.equal(loadTheme(), "dark");
+  removeSite(BASE + "#7");
+  assert.equal(JSON.stringify([localStorage, sessionStorage]), "[{},{}]");
+});
+
 test("the font choice stays on this device and goes with the last sign-out", () => {
   withStorage();
   saveSite(person(BASE), { keep: true });
@@ -195,6 +207,7 @@ test("the font choice stays on this device and goes with the last sign-out", () 
   assert.equal(JSON.stringify([localStorage, sessionStorage]), "[{},{}]");
   saveSite(person(BASE), { keep: false });
   saveFont("clear");
+  saveTheme("dark");
   assert.equal(JSON.stringify(localStorage), "{}", "a session-only sign-in leaves nothing behind");
 });
 

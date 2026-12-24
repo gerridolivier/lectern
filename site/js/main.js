@@ -3,7 +3,7 @@ import { h, route, setMoodleName } from "./core/dom.js";
 import { explain, isSignedOutError } from "./core/errors.js";
 import { releasePageImages } from "./core/files.js";
 import { createClient } from "./core/moodle.js";
-import { activeSite, loadFont, loadSites, onSiteChange, removeSite, saveFont, savedFor, setActive } from "./core/storage.js";
+import { activeSite, loadFont, loadSites, loadTheme, onSiteChange, removeSite, saveFont, saveTheme, savedFor, setActive } from "./core/storage.js";
 import { countVisits } from "./core/visits.js";
 import * as settings from "./views/settings.js";
 import * as signin from "./views/signin.js";
@@ -35,6 +35,8 @@ const NAV = [
   ["today", "Today"], ["courses", "Courses"], ["assignments", "Assignments"], ["quizzes", "Quizzes"], ["calendar", "Calendar"],
   ["grades", "Grades"], ["announcements", "Announcements"],
 ];
+// Phones have room for these; the others move into "More".
+const PHONE = ["today", "courses", "assignments"];
 const MORE = [["search", "Search"], ["bookmarks", "Bookmarks"], ["notifications", "Notifications"], ["messages", "Messages"], ["settings", "Settings"]];
 // The list a detail page belongs to. Its number means nothing on another Moodle.
 const PARENT = { course: "courses", assignment: "assignments", quiz: "quizzes", forums: "courses", forum: "courses", discussion: "announcements", add: "account" };
@@ -71,10 +73,11 @@ function signInBrand() {
 function moreMenu(current) {
   const menu = h("details", { class: "more" },
     h("summary", {}, "More"),
-    h("div", { class: "more-links" }, MORE.map(([name, label]) =>
-      h("a", { href: `#/${name}`, "aria-current": name === current && "page" }, label,
+    h("div", { class: "more-links" }, [...NAV.filter(([name]) => !PHONE.includes(name)).map((item) => [...item, "phone-only"]), ...MORE].map(([name, label, only]) =>
+      h("a", { class: only, href: `#/${name}`, "aria-current": name === current && "page" }, label,
         name === "bookmarks" ? [" ", h("span", { class: "muted", id: "mark-count" })] : null))));
   if (MORE.some(([name]) => name === current)) menu.classList.add("current");
+  else if (NAV.some(([name]) => name === current) && !PHONE.includes(current)) menu.classList.add("current-on-phone");
   return menu;
 }
 addEventListener("click", (event) => {
@@ -103,6 +106,12 @@ function sitePicker(current) {
   } }, sites.map((s) => h("option", { value: s.id, selected: s.id === session.site.id }, s.label)));
 }
 
+// "Sam Rivera" -> "SR", for the round account button on phones.
+function initials(name) {
+  const words = name.split(/\s+/).filter(Boolean);
+  return [words[0], words.length > 1 && words.at(-1)].filter(Boolean).map((word) => Array.from(word)[0].toUpperCase()).join("");
+}
+
 function drawHeader(current) {
   if (!session) {
     header.replaceChildren(h("div", { class: "header-row signin-header" }, signInBrand(), signin.help()));
@@ -113,10 +122,12 @@ function drawHeader(current) {
     brand(),
     h("nav", { class: "nav-row", "aria-label": "Pages" },
       h("div", { class: "nav" }, NAV.map(([name, label]) =>
-        h("a", { href: `#/${name}`, "aria-current": name === here && "page" }, label))),
+        h("a", { class: !PHONE.includes(name) && "wide-only", href: `#/${name}`, "aria-current": name === here && "page" }, label))),
       moreMenu(here)),
     h("div", { class: "account-row" }, sitePicker(current),
-      h("a", { class: "account-link", href: "#/account", "aria-current": here === "account" && "page" }, session.site.fullname || "Account"))));
+      h("a", { class: "account-link", href: "#/account", "aria-current": here === "account" && "page" },
+        h("span", { class: "avatar", "aria-hidden": "true" }, initials(session.site.fullname || "Account")),
+        h("span", { class: "account-name" }, session.site.fullname || "Account")))));
   drawMarkCount();
   // The page list scrolls sideways on phones; keep the current page in sight.
   const nav = header.querySelector(".nav");
@@ -137,7 +148,7 @@ function endSession(options) {
 }
 
 function showSignIn(notice = "") {
-  showFont(); // signing out forgets the choice
+  showLook(); // signing out forgets the choices
   navigation++;
   releasePageImages();
   drawHeader("");
@@ -215,7 +226,9 @@ async function show() {
       go: (hash) => { if (here()) location.hash = route(hash); },
       hold: (work) => { if (here()) guard = { work, address: location.hash }; else work.stop?.(); },
       font: loadFont(),
-      setFont: (name) => { saveFont(name); showFont(); },
+      setFont: (name) => { saveFont(name); showLook(); },
+      theme: loadTheme(),
+      setTheme: (name) => { saveTheme(name); showLook(); },
       // For news about a page the student has already left.
       tell: (message) => {
         if (here()) return;
@@ -236,10 +249,14 @@ async function show() {
   if (here()) delete main.dataset.filling;
 }
 
-// The colours and spacing stay; css/app.css has the fonts for each name.
-function showFont() {
+// css/app.css has the fonts and colours for each name.
+const deviceDark = matchMedia("(prefers-color-scheme: dark)");
+function showLook() {
+  const theme = loadTheme();
   document.documentElement.dataset.font = loadFont();
+  document.documentElement.dataset.theme = theme === "device" ? (deviceDark.matches ? "dark" : "light") : theme;
 }
+deviceDark.addEventListener("change", showLook);
 
 function signOut(id) {
   const gone = loadSites().find((s) => s.id === id);
@@ -270,7 +287,7 @@ function begin() {
     history.replaceState(null, "", "#/today");
   }
   setActive(site.id);
-  showFont();
+  showLook();
   setMoodleName(nameOf(site));
   const saved = savedFor(site);
   session = { site, client: createClient(site), saved: { ...saved, toggleMark: (mark) => {

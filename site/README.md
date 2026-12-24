@@ -39,7 +39,7 @@ ever serves these files.
    integers. The Moodle address is never prefilled from a link.
 7. **Moodle responses are kept in memory only**, never written to storage.
    Storage holds the sign-ins, bookmarks, which course sections were open,
-   the font and the day's visit id.
+   the font, the colours and the day's visit id.
    Signing out removes them for that Moodle.
 8. **Every link names its Moodle** (`?m=`). Course 5 on one Moodle is not
    course 5 on another, so a link for a Moodle that isn't signed in opens
