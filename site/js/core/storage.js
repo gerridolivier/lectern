@@ -1,5 +1,5 @@
 // Signed-in Moodles, and what the student saved on this device (bookmarks,
-// which course sections were open and the font). Each sign-in lives in localStorage ("keep
+// which course sections were open, the font and the colours). Each sign-in lives in localStorage ("keep
 // me signed in") or sessionStorage (this tab only; browsers may still restore
 // a closed tab, so signing out is what really removes it). Moodle's own data
 // is never stored.
@@ -12,6 +12,7 @@ const SIGNAL = "lectern:signed-out";
 const MARKS = "lectern:marks:v1:";
 const OPEN = "lectern:open:v1:";
 const FONT = "lectern:font:v1";
+const COLOURS = "lectern:colours:v1";
 const MAX_MARKS = 500;
 const MAX_COURSES = 100;
 export const TOKEN = /^[a-zA-Z0-9]{32,128}$/;
@@ -53,20 +54,27 @@ function writeSites(store, sites) {
 // The first is the default. Signing out of the last Moodle forgets the choice.
 export const FONTS = ["warm", "clear", "modern"];
 
-export function loadFont() {
-  const saved = sessionStorage.getItem(FONT) ?? localStorage.getItem(FONT);
-  return FONTS.includes(saved) ? saved : FONTS[0];
+export const THEMES = ["light", "dark", "device"];
+
+function loadChoice(key, choices) {
+  const saved = sessionStorage.getItem(key) ?? localStorage.getItem(key);
+  return choices.includes(saved) ? saved : choices[0];
 }
 
-export function saveFont(name) {
-  if (!FONTS.includes(name)) return;
-  for (const store of stores()) store.removeItem(FONT);
+function saveChoice(key, choices, name) {
+  if (!choices.includes(name)) return;
+  for (const store of stores()) store.removeItem(key);
   // A session-only sign-in leaves no trace outside its tab.
   const store = readSites(localStorage).length ? localStorage : sessionStorage;
   try {
-    store.setItem(FONT, name);
+    store.setItem(key, name);
   } catch { /* storage is full or off: the page still works */ }
 }
+
+export const loadFont = () => loadChoice(FONT, FONTS);
+export const saveFont = (name) => saveChoice(FONT, FONTS, name);
+export const loadTheme = () => loadChoice(COLOURS, THEMES);
+export const saveTheme = (name) => saveChoice(COLOURS, THEMES, name);
 
 // This tab's copy wins when a Moodle is in both stores.
 export function loadSites() {

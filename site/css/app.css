@@ -34,7 +34,7 @@
   --heading-weight: 500;
 }
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --paper: #fcfaf7;
   --surface: #ffffff;
   --ink: #333930;
@@ -56,30 +56,30 @@
   font-family: var(--text-font);
   font-size: 100%;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #1a1d17;
-    --surface: #242820;
-    --ink: #edefe7;
-    --muted: #b8beae;
-    --line: #3c4135;
-    --control: #858d78;
-    --sage: #abc196;
-    --sage-strong: #c0d4ad;
-    --on-sage: #1a2114;
-    --link: #bfd4aa;
-    --wash: #2e3427;
-    --blush: #4a2e33;
-    --blush-ink: #f5c9cf;
-    --blue: #27364a;
-    --blue-ink: #c9dbf2;
-    --lavender: #383148;
-    --accent: #dcb6d3;
-    --focus: #cbb8ee;
-  }
-  /* The drawings are made for paper, so they keep a pale backing. */
-  .empty-art { background: #eceee4; border-radius: 24px; padding: 8px; }
+/* Light unless the student picks otherwise in Settings (js/main.js). */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #1a1d17;
+  --surface: #242820;
+  --ink: #edefe7;
+  --muted: #b8beae;
+  --line: #3c4135;
+  --control: #858d78;
+  --sage: #abc196;
+  --sage-strong: #c0d4ad;
+  --on-sage: #1a2114;
+  --link: #bfd4aa;
+  --wash: #2e3427;
+  --blush: #4a2e33;
+  --blush-ink: #f5c9cf;
+  --blue: #27364a;
+  --blue-ink: #c9dbf2;
+  --lavender: #383148;
+  --accent: #dcb6d3;
+  --focus: #cbb8ee;
 }
+/* The drawings are made for paper, so they keep a pale backing. */
+[data-theme="dark"] .empty-art { background: #eceee4; border-radius: 24px; padding: 8px; }
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.55; overflow-wrap: anywhere; min-height: 100vh; display: flex; flex-direction: column; }
@@ -123,6 +123,26 @@ main:focus { outline: none; }
 .nav a:hover, .more-links a:hover, .account-link:hover { background: var(--wash); }
 .nav a[aria-current="page"], .more-links a[aria-current="page"], .account-link[aria-current="page"] { background: var(--wash); font-weight: 650; text-decoration: underline; text-decoration-thickness: 2px; }
 .account-link { min-width: 0; }
+.avatar, .phone-only.phone-only { display: none; }
+@media (max-width: 799px) {
+  .header-row { gap: 0 10px; padding-block: 8px 4px; }
+  .account-row { flex: 1; max-width: none; }
+  .site-picker { flex: 0 1 auto; }
+  .account-link { flex: none; padding: 2px; border-radius: 50%; }
+  .account-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--sage); color: var(--on-sage); font-size: 0.9rem; font-weight: 650; }
+  .account-link[aria-current="page"] { background: none; box-shadow: 0 0 0 2px var(--sage); }
+  .nav-row { justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .nav { justify-content: space-between; gap: 0; padding-inline: 0; }
+  .nav a, .more summary { padding-inline: 9px; }
+  .wide-only.wide-only { display: none; }
+  .phone-only.phone-only { display: flex; }
+  .more.current-on-phone summary { background: var(--wash); }
+  .more-links { max-height: 75vh; overflow-y: auto; }
+}
+@media (max-width: 350px) {
+  .nav a, .more summary { padding-inline: 6px; font-size: 0.86rem; }
+}
 @media (min-width: 1280px) {
   .header-row { flex-wrap: nowrap; }
   .nav-row { order: 0; width: auto; flex: 1; }
@@ -249,6 +269,7 @@ button:hover, .button:hover { background: var(--wash); }
 button.primary:hover, .primary:hover { background: var(--sage-strong); }
 button:disabled, button:disabled:hover { background: var(--wash); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
 .link-button { border: 0; background: transparent; color: var(--link); padding: 8px 4px; text-decoration: underline; text-underline-offset: 0.2em; }
+.link-button.touch-mark { padding-inline: 0; }
 .field { display: block; margin: 0 0 14px; }
 .field-label { display: block; font-weight: 650; margin-bottom: 6px; }
 .field textarea { display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--control); border-radius: 12px; background: var(--surface); color: var(--ink); resize: vertical; }

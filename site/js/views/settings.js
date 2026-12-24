@@ -29,6 +29,21 @@ const FONTS = [
   ["modern", "Modern", "Poppins. Round and simple, but a little wider."],
 ];
 
+const THEMES = [
+  ["light", "Light", "Dark text on a pale background."],
+  ["dark", "Dark", "Pale text on a dark background."],
+  ["device", "Match my device", "Changes when your phone or computer does."],
+];
+
+function coloursCard(current, setTheme) {
+  return h("section", { class: "card" }, h("fieldset", { class: "fonts" },
+    h("legend", {}, h("h2", {}, "Colours")),
+    THEMES.map(([value, name, about]) => h("label", { class: "font-choice" },
+      h("input", { type: "radio", name: "theme", value, checked: value === current, onchange: () => setTheme(value) }),
+      h("span", {}, h("span", { class: "font-name" }, name), h("span", { class: "muted" }, about)))),
+    h("p", { class: "muted" }, "Saved in this browser only.")));
+}
+
 function fontCard(current, setFont) {
   return h("section", { class: "card" }, h("fieldset", { class: "fonts" },
     h("legend", {}, h("h2", {}, "Font")),
@@ -64,9 +79,9 @@ function moodlePreferences(client, all) {
       summary, list];
 }
 
-export async function render({ client, font, setFont, show }) {
+export async function render({ client, font, setFont, theme, setTheme, show }) {
   const box = h("div", {}, loading());
-  const content = page("Settings", fontCard(font, setFont), calendarCard(client),
+  const content = page("Settings", coloursCard(theme, setTheme), fontCard(font, setFont), calendarCard(client),
     h("section", { class: "card" }, h("h2", {}, "Moodle preferences"), box));
   show(content);
   try {

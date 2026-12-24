@@ -313,6 +313,17 @@ async function run(name, part) {
     await expectChange("core_user_update_user_preferences", { "preferences[0][type]": "message_provider_x", "preferences[0][value]": "popup" }, () => page.getByRole("button", { name: "Save: message_provider_x" }).click());
     await page.getByText("didn't keep that change").waitFor();
     assert.ok(!(await page.content()).includes("calendarsecret"));
+    // Light, whatever the device says, until the student picks something else.
+    const colours = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+    await page.emulateMedia({ colorScheme: "dark" });
+    assert.equal(await colours(), "light");
+    await page.getByRole("radio", { name: "Match my device" }).check();
+    assert.equal(await colours(), "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await until(page, () => getComputedStyle(document.documentElement).colorScheme === "light", "the device's own change");
+    await page.getByRole("radio", { name: /^Dark/ }).check();
+    assert.equal(await colours(), "dark");
+    await page.getByRole("radio", { name: /^Light/ }).check();
     // A font is used at once, comes from us, and is still there after a reload.
     for (const [name, family] of [["Easiest to read", "Atkinson Hyperlegible"], ["Warm", "Figtree"], ["Modern", "Poppins"]]) {
       await page.getByRole("radio", { name }).check();
@@ -636,6 +647,23 @@ async function run(name, part) {
     await go(page, "#/courses");
     await page.getByRole("link", { name: "Painting" }).waitFor();
     if (shots) await page.screenshot({ path: `${shots}/${name}-two.png` });
+    const size = page.viewportSize();
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 850 });
+      const rows = await page.evaluate(() => ({
+        // One row for these three, and every tab in full below it.
+        tops: [".brand", ".site-picker", ".account-link"].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return (r.top + r.bottom) / 2; }),
+        cut: document.querySelector(".nav").scrollWidth - document.querySelector(".nav").clientWidth,
+        tall: document.querySelector(".header-row").offsetHeight,
+      }));
+      assert.ok(Math.max(...rows.tops) - Math.min(...rows.tops) < 3 && rows.cut <= 0 && rows.tall < 120, `phone header at ${width}px: ${JSON.stringify(rows)}`);
+      if (shots) await page.screenshot({ path: `${shots}/${name}-two-${width}.png` });
+    }
+    await page.getByText("More", { exact: true }).click();
+    await page.locator(".more-links").getByRole("link", { name: "Grades" }).waitFor();
+    if (shots) await page.screenshot({ path: `${shots}/${name}-more.png` });
+    await page.getByText("More", { exact: true }).click();
+    await page.setViewportSize(size);
     await go(page, "#/bookmarks");
     await page.getByText("Nothing here yet").waitFor();
     await go(page, "#/account");
@@ -712,7 +740,14 @@ async function run(name, part) {
   const routes = ["today", "courses", "course/101", "course/102", "assignments", "grades", "calendar", "announcements", "announcements?course=101", "notifications", "account", "assignment/21", "forums/101", "forum/701", "discussion/801", "search?q=lab", "bookmarks", "calendar?show=assignments", "messages", "messages/44", "settings", "quizzes", "quiz/31"];
   const sweep = async (page, sizes) => { for (const [width, colorScheme] of sizes) {
     await page.setViewportSize({ width, height: 850 });
-    await page.emulateMedia({ colorScheme });
+    // The student's choice counts, not the device's.
+    await page.emulateMedia({ colorScheme: colorScheme === "dark" ? "light" : "dark" });
+    if (colorScheme === "dark") {
+      await page.evaluate(() => localStorage.setItem("lectern:colours:v1", "dark"));
+      await page.reload();
+      await settled(page);
+    }
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), colorScheme);
     for (const route of routes) {
       await go(page, "#/" + route);
       await page.evaluate(() => document.querySelectorAll("#main details").forEach((d) => { d.open = true; }));
