@@ -16,3 +16,6 @@ sites/*.json
 # macOS
 .DS_Store
 node_modules/
+
+# Cloudflare publishing tool
+.wrangler/

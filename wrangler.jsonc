@@ -1,0 +1,11 @@
+// Publishes site/ to Cloudflare: files only, no server code. See
+// docs/deploy-site.md. The web address is given when publishing.
+{
+  "name": "lectern",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site", "not_found_handling": "none" },
+  // One address only. Sign-ins belong to the address they were made on.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false }
+}
