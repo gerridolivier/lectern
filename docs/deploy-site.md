@@ -14,15 +14,31 @@ security headers arrive, and that nobody else can change the files.
   registrar, and protect the `main` branch.
 - **Add nothing to the page:** no analytics, tag managers or chat widgets.
 
-## Cloudflare Pages
+## Cloudflare
 
-1. Create a Pages project from the GitHub repository.
-2. Leave the build command empty and set the output directory to `site`.
-3. Add your domain.
+You need a Cloudflare account that has your domain. `wrangler.jsonc` publishes
+`site/` as plain files, with no server code. From the repository folder:
+
+1. Sign in. This opens Cloudflare in your browser.
+
+   ```sh
+   npx wrangler login
+   ```
+
+2. Publish, using your own address. Run it again to publish a new version.
+
+   ```sh
+   npx wrangler deploy --domain lectern.example.com
+   ```
+
+Nothing goes live until you run that, so merging a change doesn't publish it.
 
 Cloudflare reads `site/_headers` by itself. In the domain's settings, turn off
 anything that edits pages: Rocket Loader, Email Address Obfuscation, Web
-Analytics' automatic setup, and Zaraz. The security policy blocks them anyway.
+Analytics' automatic setup, and Zaraz. If other sites on the domain need them,
+you can leave them on: `no-transform` in `_headers` asks Cloudflare not to change
+Lectern's pages, and the security policy blocks added scripts anyway. Check in a
+browser's developer tools that no script from another site is listed.
 
 ## Your own server (VPS)
 
