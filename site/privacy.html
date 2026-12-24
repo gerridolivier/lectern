@@ -19,7 +19,7 @@
     <div class="page prose">
       <h1>Privacy</h1>
       <div class="notice">
-        <p><strong>In short:</strong> Lectern runs in your browser and talks straight to your Moodle. The people who run Lectern never receive your password, your sign-in, your marks or your work.</p>
+        <p><strong>In short:</strong> Lectern runs in your browser and talks straight to your Moodle. The people who run Lectern never receive your password, your sign-in, your marks or your work. They only count how many people visit.</p>
       </div>
 
       <h2>What stays in your browser</h2>
@@ -28,7 +28,7 @@
         <li><strong>Your choices.</strong> Your bookmarks, which course sections you left open, and your font.</li>
       </ul>
       <p>If you tick “Keep me signed in on this device”, this stays until you sign out. If you untick it, it's meant to go when you close the tab, but some browsers can bring a closed tab back. Signing out is the sure way to remove it.</p>
-      <p>Lectern uses no cookies, and has no analytics, adverts or trackers.</p>
+      <p>Lectern uses no cookies and has no adverts. It counts visits, as explained below.</p>
 
       <h2>What goes to your Moodle</h2>
       <ul>
@@ -39,17 +39,24 @@
       <p>Your university can see this activity, just as it can when you use Moodle itself. Its own privacy rules apply.</p>
 
       <h2>What the people who run Lectern can see</h2>
-      <p>This site only sends out Lectern's own pages. As with any website, the company that hosts it can see your internet (IP) address, the kind of browser you use, and when you opened the site. It isn't told which Moodle you use or what you do there.</p>
+      <p><strong>Visit counts.</strong> When you open Lectern, your browser sends a random ID to a small counting service run by the same person who runs Lectern. It sends the same ID about once a minute while Lectern is on your screen. That shows how many people visited today and how many are here now. The totals are shown publicly.</p>
+      <ul>
+        <li>The ID is made up by your browser and replaced every day, so it can't link one day's visit to the next.</li>
+        <li>It's sent on its own. Your name, your Moodle and the pages you open are not included.</li>
+        <li>Only the ID and the day are saved, to work out the totals. Your internet (IP) address, location and device are not saved with them.</li>
+        <li>To opt out, turn on “Do Not Track” or “Global Privacy Control” in your browser. Lectern then sends nothing to the counting service. A content blocker works too.</li>
+      </ul>
+      <p><strong>Ordinary web traffic.</strong> As with any website, the company that hosts Lectern and the counting service, Cloudflare, can see your internet (IP) address, the kind of browser you use, and when you opened the site. It isn't told which Moodle you use or what you do there. The counting service also checks for abuse: if one address sends an unusual number of requests, that address, its country and network, and the kind of browser are logged.</p>
 
       <h2>Other websites</h2>
-      <p>Lectern loads nothing from other websites by itself. If you open a link from a course, that website has its own privacy rules. Lectern doesn't tell it where you came from.</p>
+      <p>Apart from your Moodle and the visit count, Lectern contacts no other websites by itself. If you open a link from a course, that website has its own privacy rules. Lectern doesn't tell it where you came from.</p>
 
       <h2>Removing everything</h2>
       <ul>
-        <li><strong>From this browser:</strong> go to Account and sign out of each Moodle. That removes your sign-in, bookmarks and other choices.</li>
+        <li><strong>From this browser:</strong> go to Account and sign out of each Moodle. That removes your sign-in, bookmarks and other choices. The visit ID stops being used after a day, and clearing this site's data in your browser removes it.</li>
         <li><strong>If you lost a device, or forgot to sign out:</strong> in Moodle, open Security keys and reset the “Moodle mobile web service” key. That stops the old key everywhere, including in the Moodle app. Signing out of Lectern doesn't do this by itself.</li>
       </ul>
-      <p>There's nothing for the people who run Lectern to delete, because they hold nothing about you.</p>
+      <p>The people who run Lectern hold no account or profile for you. The daily visit IDs don't say who you are, so there's no way to find and delete yours.</p>
 
       <h2>Staying safe</h2>
       <ul>
@@ -60,7 +67,7 @@
 
       <h2>Questions and changes</h2>
       <p>Lectern is an unofficial project. It isn't affiliated with Moodle or any university. You can read the code or ask a question on <a href="https://github.com/gerridolivier/lectern" rel="noopener noreferrer">GitHub</a>. Questions there are public, so leave out personal details.</p>
-      <p>If any of this changes, this page will change too. Last updated on 22 December 2026.</p>
+      <p>If any of this changes, this page will change too. Last updated on 24 December 2026.</p>
     </div>
   </main>
   <footer class="site-footer"><a class="tap" href="./">Back to Lectern</a></footer>

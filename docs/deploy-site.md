@@ -13,6 +13,24 @@ security headers arrive, and that nobody else can change the files.
   sign-in. Use two-factor authentication on GitHub, the host and the domain
   registrar, and protect the `main` branch.
 - **Add nothing to the page:** no analytics, tag managers or chat widgets.
+  The built-in visit count below is the only exception.
+
+## Counting visits (optional)
+
+Lectern counts nothing unless you ask it to. To turn it on, put the address of
+your own counter in `site/visits.txt` before publishing, on one line:
+
+```
+https://counter.example.com/visits
+```
+
+Git ignores that file, so copies of Lectern never report to your counter. Each
+open tab then sends `{"sessionId": "<random id>"}` as a POST when it opens and
+once a minute while it is visible. The id changes every day (UTC). Your counter
+must allow your Lectern address (CORS), and must not save IP addresses.
+
+[`site/privacy.html`](../site/privacy.html) describes the counter used by the
+author's own site. If you host a copy, change that page to match what you do.
 
 ## Cloudflare
 

@@ -12,6 +12,7 @@ import { isTangled } from "../../site/js/core/sanitize.js";
 import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
 import { activeSite, loadSites, removeSite, savedFor, saveSite, loadFont, saveFont } from "../../site/js/core/storage.js";
 import { epoch, htmlToText, plain, positiveInt, textToHtml } from "../../site/js/core/text.js";
+import { countVisits, mayCount, visitId } from "../../site/js/core/visits.js";
 import { headers } from "./serve.mjs";
 
 const BASE = "https://moodle.example.edu";
@@ -395,6 +396,57 @@ test("text helpers", () => {
   assert.equal(positiveInt("12"), 12);
   for (const bad of ["0", "-1", "1e3", "1 ", "abc", "", null, "9".repeat(20)]) assert.equal(positiveInt(bad), null);
   assert.ok(!explain(new MoodleError("weird", "<b>raw</b>")).includes("raw"));
+});
+
+test("visit counts send a daily random id and nothing else", async (t) => {
+  const saved = new Map([["lectern:site:v1", JSON.stringify([{ base: BASE, token: TOKEN }])]]);
+  const put = (name, value) => {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    t.after(() => (old ? Object.defineProperty(globalThis, name, old) : delete globalThis[name]));
+  };
+  put("localStorage", { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) });
+  put("location", { protocol: "https:" });
+  put("navigator", {});
+  put("document", { visibilityState: "visible" });
+  let tick;
+  put("setInterval", (fn) => { tick = fn; });
+  let address = "https://counter.example.com/visits\n";
+  let sent = [];
+  put("fetch", async (url, options) => {
+    if (url === "visits.txt") return new Response(address, { status: address ? 200 : 404 });
+    sent.push([url, options]);
+    return json({});
+  });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 24, 23, 59) });
+
+  await countVisits();
+  tick();
+  assert.equal(sent.length, 2);
+  const [url, { method, body, credentials, referrerPolicy, redirect, ...rest }] = sent[0];
+  assert.deepEqual([url, method, credentials, referrerPolicy, redirect, rest], ["https://counter.example.com/visits", "POST", "omit", "no-referrer", "error", {}]);
+  assert.match(body, /^\{"sessionId":"[0-9a-f-]{36}"\}$/);
+  assert.equal(sent[1][1].body, body);
+  document.visibilityState = "hidden";
+  tick();
+  assert.equal(sent.length, 2, "nothing while out of sight");
+  const before = visitId();
+  t.mock.timers.setTime(Date.UTC(2026, 11, 25, 0, 1));
+  assert.notEqual(visitId(), before, "a new id every day");
+
+  document.visibilityState = "visible";
+  sent = [];
+  for (const bad of ["", "http://counter.example.com/", "https://a.example/?x=1", "<!doctype html>"]) { address = bad; await countVisits(); }
+  address = "https://counter.example.com/visits";
+  for (const asked of [{ doNotTrack: "1" }, { globalPrivacyControl: true }]) {
+    assert.ok(!mayCount(asked));
+    put("navigator", asked);
+    await countVisits();
+  }
+  put("navigator", {});
+  put("location", { protocol: "http:" });
+  await countVisits();
+  assert.deepEqual(sent, []);
 });
 
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : `${dir}/${e.name}`));

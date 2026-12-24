@@ -20,7 +20,8 @@ dashboard. It should feel as simple as the Moodle app.
 ## Non-goals
 
 - No accounts, no sign-up and no server-side storage of any kind.
-- No analytics, ads, trackers, fonts or scripts from other sites.
+- No ads, fonts or scripts from other sites, and no analytics beyond an
+  anonymous daily visit count (see [the privacy page](../site/privacy.html)).
 - The MCP server does not move to the web. It stays a local Python install
   for advanced users (see "The MCP server" below).
 - No AI features on the website.

@@ -4,6 +4,7 @@ import { explain, isSignedOutError } from "./core/errors.js";
 import { releasePageImages } from "./core/files.js";
 import { createClient } from "./core/moodle.js";
 import { activeSite, loadFont, loadSites, onSiteChange, removeSite, saveFont, savedFor, setActive } from "./core/storage.js";
+import { countVisits } from "./core/visits.js";
 import * as settings from "./views/settings.js";
 import * as signin from "./views/signin.js";
 import * as today from "./views/today.js";
@@ -291,3 +292,4 @@ onSiteChange(() => session?.site, () => { letGo(); location.reload(); });
 // A page restored by the back button after sign-out must not show old data.
 addEventListener("pageshow", (event) => event.persisted && location.reload());
 begin();
+countVisits();
