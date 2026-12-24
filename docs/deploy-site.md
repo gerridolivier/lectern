@@ -35,8 +35,10 @@ Nothing goes live until you run that, so merging a change doesn't publish it.
 
 Cloudflare reads `site/_headers` by itself. In the domain's settings, turn off
 anything that edits pages: Rocket Loader, Email Address Obfuscation, Web
-Analytics' automatic setup, and Zaraz. The security policy blocks their
-scripts anyway.
+Analytics' automatic setup, and Zaraz. If other sites on the domain need them,
+you can leave them on: `no-transform` in `_headers` asks Cloudflare not to change
+Lectern's pages, and the security policy blocks added scripts anyway. Check in a
+browser's developer tools that no script from another site is listed.
 
 ## Your own server (VPS)
 
