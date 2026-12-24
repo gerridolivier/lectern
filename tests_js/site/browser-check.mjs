@@ -670,6 +670,18 @@ async function run(name, part) {
     assert.ok(await page.evaluate(() => [...document.images].every((i) => i.complete && i.naturalWidth)), "sign-in pictures load");
     if (shots) await page.screenshot({ path: `${shots}/${name}-signin-${width}-${colorScheme}.png`, fullPage: true });
   }
+  // The privacy page opens beside the site, and needs nothing but its own files.
+  const [privacy] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Privacy" }).click()]);
+  await privacy.getByRole("heading", { name: "Privacy", exact: true }).waitFor();
+  for (const [width, colorScheme] of [[1200, "light"], [360, "light"], [360, "dark"]]) {
+    await privacy.setViewportSize({ width, height: 850 });
+    await privacy.emulateMedia({ colorScheme });
+    assert.ok(await privacy.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `privacy overflows at ${width}px`);
+    if (shots) await privacy.screenshot({ path: `${shots}/${name}-privacy-${width}-${colorScheme}.png`, fullPage: true });
+  }
+  await privacy.getByRole("link", { name: "Back to Lectern" }).click();
+  await privacy.getByLabel("Moodle site address").waitFor();
+  await privacy.close();
   await page.getByRole("button", { name: "Need a hand?" }).click();
   await page.getByRole("dialog").getByText("right place").waitFor();
   if (shots) await page.screenshot({ path: `${shots}/${name}-help.png` });
@@ -718,7 +730,14 @@ async function run(name, part) {
         token: document.documentElement.outerHTML.includes(JSON.parse(localStorage.getItem("lectern:site:v1"))[0].token),
         blankLinks: [...document.querySelectorAll("a[href^=http]")].filter((a) => !/noopener/.test(a.rel)).length,
         pwned: window.pwned,
+        // Links inside a sentence or Moodle's own content are exempt, and
+        // a .cover link stretches over its whole card.
+        small: [...document.querySelectorAll("a[href], button, select, summary, input:not([type=radio], [type=checkbox])")]
+          .filter((e) => !e.closest(".moodle-html, .question-body, .skip-link") && e.checkVisibility() && (getComputedStyle(e).display !== "inline" || /^H[2-4]$/.test(e.parentElement.tagName)) && !e.matches(".cover"))
+          .map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width > 1 && (r.height < 43.5 || r.width < 43.5))
+          .map(([e, r]) => `${e.tagName} "${e.textContent.trim().slice(0, 30)}" ${Math.round(r.width)}x${Math.round(r.height)}`),
       }));
+      if (width < 700) assert.deepEqual(report.small, [], `${route}: too small to tap`);
       assert.ok(report.wide <= 0, `${route} overflows by ${report.wide}px at ${width}px`);
       assert.deepEqual([report.h1, report.error, report.bad, report.token, report.blankLinks, report.pwned], [1, undefined, 0, false, 0, undefined], `${route} ${JSON.stringify(report)}`);
       if (shots) await page.screenshot({ path: `${shots}/${name}-${route.replace(/[/?=]/g, "-")}-${width}-${colorScheme}.png`, fullPage: true });
@@ -726,11 +745,12 @@ async function run(name, part) {
   } };
   await Promise.all([[1200, "light"], [360, "light"], [1200, "dark"], [360, "dark"]].map(async (size, i) => {
     if (i === 0) return sweep(page, [size]);
-    const beside = await context.newPage();
-    beside.on("pageerror", (error) => problems.push("page error: " + error.message));
-    await beside.goto(site);
-    await sweep(beside, [size]);
-    await beside.close();
+    // The narrow ones act like a phone with a touch screen.
+    const phone = size[0] < 700 && { hasTouch: true, ...(name !== "firefox" && { isMobile: true }) };
+    const beside = await open({ storageState: await context.storageState(), ...phone });
+    await beside.page.goto(site);
+    await sweep(beside.page, [size]);
+    await beside.context.close();
   }));
   await page.setViewportSize({ width: 1200, height: 850 });
 

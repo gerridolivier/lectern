@@ -51,6 +51,7 @@ ever serves these files.
 | `js/data/` | Pure functions: `(client, options) -> plain objects`. No DOM. |
 | `js/views/` | One file per page: `render(ctx) -> Node`. No Moodle function names. |
 | `js/main.js` | Router, navigation, error display |
+| `privacy.html` | The privacy page. Plain HTML, no scripts. Update it in the same change as anything that alters what is kept, or who receives it |
 
 ## Data contract
 
