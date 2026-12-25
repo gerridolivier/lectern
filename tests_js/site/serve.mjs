@@ -1,11 +1,12 @@
 // Local server for site/ that sends the real headers from site/_headers.
+// SITE_DIR=dist serves the packed copy instead (see deploy/pack).
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const ROOT = fileURLToPath(new URL("../../site/", import.meta.url));
+const ROOT = fileURLToPath(new URL(`../../${process.env.SITE_DIR || "site"}/`, import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
 
 const readHeaders = () => Object.fromEntries(

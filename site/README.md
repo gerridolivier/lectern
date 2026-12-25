@@ -1,6 +1,7 @@
 # Lectern website
 
-A static site. No build step, no runtime dependencies, no server code. The
+A static site. No runtime dependencies and no server code. It runs as it is,
+and is [packed into fewer files](../docs/deploy-site.md#packing) for publishing. The
 student's browser talks straight to their own Moodle. Lectern's host only
 ever serves these files.
 
@@ -181,5 +182,12 @@ serves `site/` on http://127.0.0.1:8820 with the real security headers.
 ```bash
 node --test tests_js/site/*.test.mjs
 ```
+
+```bash
+cd tests_js && npm install && npx playwright install && npm run browser
+```
+
+checks the site in real browsers. Put `SITE_DIR=dist` before `npm run browser`
+to check the packed copy that gets published.
 
 Tests never touch the network.

@@ -1,7 +1,8 @@
 # Hosting the website
 
-`site/` is plain files. There is nothing to build and no server code, so it
-runs the same on Cloudflare or your own server. What matters is that the
+Lectern is plain files with no server code, so it runs the same on Cloudflare
+or your own server. Publish the packed copy in `dist/`, not `site/` (see
+[Packing](#packing)). What matters is that the
 security headers arrive, and that nobody else can change the files.
 
 ## Rules for any host
@@ -14,6 +15,28 @@ security headers arrive, and that nobody else can change the files.
   registrar, and protect the `main` branch.
 - **Add nothing to the page:** no analytics, tag managers or chat widgets.
   The built-in visit count below is the only exception.
+
+## Packing
+
+`site/js` is 55 small files, which is easy to read but slow to load: a visit
+makes about 65 requests, and many students can share one campus address.
+Packing turns the scripts into one file, so a visit makes about 10. It needs
+[Node.js](https://nodejs.org):
+
+```sh
+cd deploy/pack
+npm ci --ignore-scripts
+npm run pack
+```
+
+That writes `dist/`. The Cloudflare command below does it for you. The only tool
+is [esbuild](https://esbuild.github.io), at the exact version and checksum in
+`package-lock.json`. Whoever controls it could change what students run, so
+update it deliberately. The same source always packs to the same file, so
+anyone can pack a copy and compare it with the live `js/main.js`.
+
+To check the packed copy in real browsers, run the browser check with
+`SITE_DIR=dist` (see [`site/README.md`](../site/README.md)).
 
 ## Counting visits (optional)
 
@@ -34,8 +57,8 @@ author's own site. If you host a copy, change that page to match what you do.
 
 ## Cloudflare
 
-You need a Cloudflare account that has your domain. `wrangler.jsonc` publishes
-`site/` as plain files, with no server code. From the repository folder:
+You need a Cloudflare account that has your domain. `wrangler.jsonc` packs
+the site and publishes `dist/` as plain files, with no server code. From the repository folder:
 
 1. Sign in. This opens Cloudflare in your browser.
 
@@ -51,7 +74,7 @@ You need a Cloudflare account that has your domain. `wrangler.jsonc` publishes
 
 Nothing goes live until you run that, so merging a change doesn't publish it.
 
-Cloudflare reads `site/_headers` by itself. In the domain's settings, turn off
+Cloudflare reads `_headers` by itself. In the domain's settings, turn off
 anything that edits pages: Rocket Loader, Email Address Obfuscation, Web
 Analytics' automatic setup, and Zaraz. If other sites on the domain need them,
 you can leave them on: `no-transform` in `_headers` asks Cloudflare not to change
@@ -60,7 +83,7 @@ browser's developer tools that no script from another site is listed.
 
 ## Your own server (VPS)
 
-Copy `site/` to `/srv/lectern/site`, owned by an administrator and not
+[Pack the site](#packing), then copy `dist/` to `/srv/lectern/site`, owned by an administrator and not
 writable by the web server. Then use one of:
 
 - [`deploy/Caddyfile`](../deploy/Caddyfile): gets its HTTPS certificate itself.

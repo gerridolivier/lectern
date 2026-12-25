@@ -1,0 +1,12 @@
+{
+  "name": "lectern-pack",
+  "private": true,
+  "type": "module",
+  "description": "Packs site/ into dist/ for publishing.",
+  "scripts": {
+    "pack": "node pack.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
