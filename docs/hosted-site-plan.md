@@ -104,12 +104,8 @@ once, in the simplest possible way:
 3. **The site's choice is remembered** in the browser, so next time only
    the right option is shown.
 
-**To test in Phase 0: removing the paste step.** Browsers let a site
-register a `web+lectern:` link handler (`navigator.registerProtocolHandler`).
-If Moodle's `launch.php` accepts `urlscheme=web+lectern`, then the
-university's sign-in page would hand the token straight back to Lectern,
-with nothing to copy. Neither Moodle's acceptance nor every browser's
-behaviour is verified yet. Copy and paste remains the fallback either way.
+**Removing the paste step** is built as "Connect automatically". See the
+[sign-in options](sign-in-options.md#the-website-connecting-automatically).
 
 The rules that already exist in the local version carry over unchanged:
 

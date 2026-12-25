@@ -2,7 +2,7 @@
 
 Enter your Moodle HTTPS address at `/setup`. The dashboard checks the site's
 public mobile configuration to choose direct username and password sign-in or
-browser sign-in. QR import is marked “Coming soon.”
+browser sign-in. This page covers the local dashboard first, then the website.
 
 ## Browser sign-in: copy and paste
 
@@ -20,32 +20,50 @@ The local setup page opens the university sign-in and validates the pasted
 handoff against the chosen Moodle. It stores the verified connection locally
 and opens the dashboard.
 
-## QR import: separate site and device checks
+## The website: connecting automatically
 
-Do not label QR login as working solely because a browser can display or scan an
-image. Moodle must provide a login QR code, the exchange must be permitted, and
-the returned token must validate for the chosen site. The upstream exchange has
-app-client checks, a one-use key, and potentially IP restrictions.
+The student allows Lectern to open `web+lectern:` links
+(`navigator.registerProtocolHandler`), and Moodle is asked for a link with that
+scheme. Selecting it hands the sign-in back with nothing to copy.
 
-Scanning and importing an image are separate capabilities from protocol
-handling. A proposed implementation should check QR-decoding support separately
-and explain any unavailable scan action. Whether to provide camera scanning,
-image upload, a pasted QR-link fallback, or a bundled decoder remains undecided.
-QR data may contain a credential and needs the same protection as a handoff URL.
+- **Where it works:** Chrome, Edge and Firefox on a computer. Safari and phone
+  browsers can't, so there the option is switched off and says so.
+- **What can't be checked:** whether the student allowed it. Some sites also
+  force their own app's scheme. So the screen always has a place to paste.
+- **Keeping the link out of the history:** a page that opens with the link in
+  its address stays in the history of Chromium and Firefox even after
+  `history.replaceState`. `site/connect/worker.js` catches the link and answers
+  204, so no page opens and nothing is recorded. The tab that started the
+  sign-in finishes it, with the same passport check as a pasted link.
+- **Checked** in Chromium and Firefox with their real link handling, against a
+  made-up Moodle. It hasn't been tried on a real one yet.
+
+## The website: a QR code for another device
+
+Moodle's own login QR code can't be used. `get_tokens_for_qr_login` only
+answers the Moodle app, on purpose, and Lectern doesn't pretend to be the app.
+
+Lectern makes its own instead, in Settings. It is a link with the sign-in after
+the `#`, encrypted with AES-GCM. The key comes from a random 8-character code
+(PBKDF2, 600,000 rounds). The code appears only after the QR code is hidden, so
+one photo isn't enough, and the link a phone keeps in its history is useless
+alone. The website refuses it after 10 minutes. That limit is only a rule in
+Lectern: somebody with both parts could still decrypt the sign-in, so the
+remedy is to reset the key in Moodle.
 
 ## Open decisions and validation
 
 - The local dashboard stores the token on your computer; the
   [website](../site/README.md) stores it in your browser only. No permanent
   session is promised; Moodle can expire or revoke a token.
-- All three methods should feed one validation/persistence path, with clear
+- Every method should feed one validation/persistence path, with clear
   errors and no credential values returned in API responses.
 - Direct sign-in and pasted browser links already share one path in
   `src/lectern/web/login_link.py`: validate with `core_webservice_get_site_info`,
   save the site record (mode 0600), and serve it from the instance registry
-  without a restart. QR import should join the same path rather than add one.
+  without a restart.
 - Test API absence, insecure context, registration refusal, cancelled login,
-  mismatched handoffs, invalid/expired QR keys, Moodle rejection, and successful
+  mismatched handoffs, Moodle rejection, and successful
   save/reload. Automated tests must remain hermetic.
 - Independent account/device testing is still required. This design does not
   authorize publication or convert the broader roadmap into an agreed schedule.

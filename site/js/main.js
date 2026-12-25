@@ -3,6 +3,7 @@ import { h, route, setMoodleName } from "./core/dom.js";
 import { explain, isSignedOutError } from "./core/errors.js";
 import { releasePageImages } from "./core/files.js";
 import { createClient } from "./core/moodle.js";
+import { makePhoneCode, takePhoneLink } from "./core/phone.js";
 import { activeSite, loadFont, loadSites, loadTheme, onSiteChange, removeSite, saveFont, saveTheme, savedFor, setActive } from "./core/storage.js";
 import { countVisits } from "./core/visits.js";
 import * as settings from "./views/settings.js";
@@ -185,7 +186,19 @@ async function navigate() {
 
 const notice = (message) => h("div", { class: "page flash" }, h("div", { class: "notice", role: "status" }, message));
 
+// The student scanned a QR code from their other device.
+function showPhoneSignIn(phoneLink) {
+  showSignIn();
+  main.replaceChildren(signin.render({ phoneLink, onSignedIn, cancel: loadSites().length ? "#/today" : "" }));
+}
+
 async function show() {
+  const phoneLink = takePhoneLink();
+  if (phoneLink) {
+    session?.client.close();
+    session = null;
+    return showPhoneSignIn(phoneLink);
+  }
   if (!session) return loadSites().length ? begin() : showSignIn();
   const { name, params, query } = parseRoute();
   const wanted = query.get("m");
@@ -225,6 +238,7 @@ async function show() {
       refresh: () => { if (here()) { letGo(); show(); } },
       go: (hash) => { if (here()) location.hash = route(hash); },
       hold: (work) => { if (here()) guard = { work, address: location.hash }; else work.stop?.(); },
+      phoneCode: () => makePhoneCode(session.site),
       font: loadFont(),
       setFont: (name) => { saveFont(name); showLook(); },
       theme: loadTheme(),
@@ -275,6 +289,7 @@ function signOut(id) {
 
 // Opens the Moodle that the address names, or the last one used.
 function begin() {
+  if (location.hash.startsWith("#phone=")) return show();
   const wanted = parseRoute().query.get("m");
   const named = wanted === null ? null : loadSites().find((s) => nameOf(s) === wanted);
   const site = named || activeSite();

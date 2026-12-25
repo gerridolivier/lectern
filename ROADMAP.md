@@ -15,13 +15,14 @@
   username/password sign-in or a pasted browser launch link, validated
   before saving, applied without a restart. Site settings handles renewal
   and sign-out.
+- On the website: connecting automatically, where the browser can, and a QR
+  code that brings a sign-in to another device.
 
 ## Next
 - A hosted, browser-only version of the dashboard: each student's token stays
   in their own browser and Moodle calls go straight from their device. The
   site is built in [`site/`](site/README.md); what's left before launch is in
   the [plan](docs/hosted-site-plan.md).
-- Automatic browser connection and QR sign-in (shown as "Coming soon").
 - **Version history for course materials.** Track what lecturers post and
   change, so a student can see what's new and what changed since they last
   looked:

@@ -23,6 +23,56 @@ function calendarCard(client) {
     h("p", { class: "muted" }, "Treat it like a password: anyone who has it can read your Moodle calendar."), box);
 }
 
+const HIDE_AFTER = 5 * 60 * 1000;
+const QUIET = 4; // the empty border scanners need, in squares
+
+// Always black on white, whatever the colours: some scanners need it.
+function drawCode(cells) {
+  const scale = 6;
+  const size = (cells.length + QUIET * 2) * scale;
+  const canvas = h("canvas", { class: "qr-code", width: size, height: size, role: "img", "aria-label": "QR code to scan with your other device" });
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#fff";
+  pen.fillRect(0, 0, size, size);
+  pen.fillStyle = "#000";
+  cells.forEach((row, y) => row.forEach((dark, x) => { if (dark) pen.fillRect((x + QUIET) * scale, (y + QUIET) * scale, scale, scale); }));
+  return canvas;
+}
+
+function otherDeviceCard(phoneCode) {
+  const box = h("div", {});
+  let timer = 0;
+  // The QR code and the typed code are never on screen together, so one
+  // photo of the screen isn't enough to sign in.
+  const step = (...content) => {
+    clearTimeout(timer);
+    box.replaceChildren(...content);
+    timer = setTimeout(start, HIDE_AFTER);
+    box.querySelector("[tabindex]")?.focus();
+  };
+  const hide = (label) => h("button", { type: "button", onclick: () => { start(); box.querySelector("button").focus(); } }, label);
+  function start() {
+    clearTimeout(timer);
+    box.replaceChildren(actionButton("Show the QR code", "Making it…", async () => {
+      const { code, cells } = await phoneCode();
+      if (!box.isConnected) return;
+      step(
+        h("p", { tabindex: "-1" }, h("strong", {}, "1. "), "Scan this with your other device's camera, then open the link."),
+        drawCode(cells),
+        h("p", { class: "actions" },
+          h("button", { type: "button", class: "primary", onclick: () => step(
+            h("p", { tabindex: "-1" }, h("strong", {}, "2. "), "Type this code on your other device."),
+            h("p", { class: "phone-code" }, code),
+            hide("Done")) }, "I've scanned it"),
+          hide("Hide")));
+    }));
+  }
+  start();
+  return h("section", { class: "card" }, h("h2", {}, "Use Lectern on another device"),
+    h("p", {}, "Sign in on your phone without typing your details. Scan a QR code here, then type a short code."),
+    h("p", { class: "muted" }, "Anyone who gets both codes can use your Moodle account. Make sure nobody can see your screen, and don't send anyone a photo or screenshot of them. If someone might have, reset your key: Account explains how."), box);
+}
+
 const FONTS = [
   ["warm", "Warm", "Fraunces and Figtree. Bookish headings with soft, clear text."],
   ["clear", "Easiest to read", "Atkinson Hyperlegible. Made for people with low vision, with letters that are hard to mix up."],
@@ -79,9 +129,9 @@ function moodlePreferences(client, all) {
       summary, list];
 }
 
-export async function render({ client, font, setFont, theme, setTheme, show }) {
+export async function render({ client, font, setFont, theme, setTheme, phoneCode, show }) {
   const box = h("div", {}, loading());
-  const content = page("Settings", coloursCard(theme, setTheme), fontCard(font, setFont), calendarCard(client),
+  const content = page("Settings", coloursCard(theme, setTheme), fontCard(font, setFont), otherDeviceCard(phoneCode), calendarCard(client),
     h("section", { class: "card" }, h("h2", {}, "Moodle preferences"), box));
   show(content);
   try {

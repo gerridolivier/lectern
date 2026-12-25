@@ -1,0 +1,51 @@
+// "Connect automatically": the browser hands Moodle's sign-in link back to
+// Lectern instead of the student copying it. connect/worker.js catches it.
+export const SCHEME = "web+lectern";
+const WORKER = "connect/worker.js";
+
+// Phones are left out even where the function exists, because their browsers
+// don't open these links. Whether the student allowed it can't be read, so
+// pasting the link must always stay possible too.
+export const canConnect = ({ registerProtocolHandler, serviceWorker, userAgent = "", userAgentData } = navigator, secure = globalThis.isSecureContext) =>
+  Boolean(secure && serviceWorker && typeof registerProtocolHandler === "function"
+    && !userAgentData?.mobile && !/Android|iPhone|iPad|Mobi/i.test(userAgent));
+
+let policy;
+// Resolves once the worker can catch links. Ask for the link only after this.
+async function startWorker() {
+  policy ??= globalThis.trustedTypes?.createPolicy("lectern-connect-worker", { createScriptURL: () => WORKER }) ?? { createScriptURL: () => WORKER };
+  const { installing, waiting, active } = await navigator.serviceWorker.register(policy.createScriptURL(""), { scope: "connect/", updateViaCache: "none" });
+  const worker = active || waiting || installing;
+  if (worker.state === "activated") return;
+  await new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error("slow")), 10_000);
+    worker.addEventListener("statechange", () => {
+      if (worker.state === "activated") { clearTimeout(timer); done(); }
+      if (worker.state === "redundant") { clearTimeout(timer); fail(new Error("refused")); }
+    });
+  });
+}
+
+// `onLink` gets each link that arrives. Returns {allow, stop}, or null when
+// this browser turns out not to manage it, for example in a private window.
+export async function prepareAutomatic(onLink) {
+  if (!canConnect()) return null;
+  try {
+    await startWorker();
+  } catch {
+    return null;
+  }
+  const receive = ({ data }) => {
+    if (typeof data?.handoff !== "string") return;
+    try {
+      onLink(decodeURIComponent(data.handoff));
+    } catch { /* not a link */ }
+  };
+  navigator.serviceWorker.addEventListener("message", receive);
+  navigator.serviceWorker.startMessages();
+  return {
+    // The browser asks the student. It never says what they answered.
+    allow: () => navigator.registerProtocolHandler(SCHEME, new URL("connect/", document.baseURI).href + "#%s"),
+    stop: () => navigator.serviceWorker.removeEventListener("message", receive),
+  };
+}

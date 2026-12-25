@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
+import jsQR from "jsqr";
 import * as playwright from "playwright";
 import { start } from "./serve.mjs";
 
@@ -906,23 +907,107 @@ async function run(name, part) {
   await popup.waitForLoadState();
   assert.equal(await popup.evaluate(() => window.opener), null);
   const passport = state.launch.searchParams.get("passport");
-  const link = (pass) => "lectern://token=" + Buffer.from([createHash("md5").update(BASE + pass).digest("hex"), TOKEN].join(":::")).toString("base64");
+  const link = (pass, scheme = "lectern") => scheme + "://token=" + Buffer.from([createHash("md5").update(BASE + pass).digest("hex"), TOKEN].join(":::")).toString("base64");
   const box = second.page.getByLabel("Link from Moodle");
   await box.fill(link("someone-elses"));
-  await second.page.getByRole("button", { name: "Connect" }).click();
+  await second.page.getByRole("button", { name: "Connect", exact: true }).click();
   await second.page.getByText("different sign-in").waitFor();
   await second.page.getByRole("checkbox").uncheck();
   await box.fill(link(passport));
-  await second.page.getByRole("button", { name: "Connect" }).click();
+  await second.page.getByRole("button", { name: "Connect", exact: true }).click();
   await second.page.locator(".nav").waitFor();
   await settled(second.page);
   assert.equal(await second.page.evaluate(() => localStorage.length), 0, "unticked: nothing kept after the tab closes");
+
+  await connectAutomatically(link);
+  await useAnotherDevice();
 
   // An expired token returns to sign-in and is removed.
   state.expired = true;
   await second.page.reload();
   await second.page.getByText("sign-in has expired").waitFor();
   assert.ok(!(await stored(second.page)).includes(TOKEN));
+
+  // The browser opens the handler's address itself, so this does the same.
+  async function connectAutomatically(link) {
+    const { page, context } = await open();
+    await page.goto(site);
+    const button = page.getByRole("button", { name: /^Connect automatically/ });
+    if (shots) await page.screenshot({ path: `${shots}/${name}-options.png`, fullPage: true });
+    if (name === "webkit") {
+      assert.ok(await button.isDisabled(), "Safari can't, so it can't be chosen");
+      await page.getByText("Not in this browser").waitFor();
+      return context.close();
+    }
+    await button.click();
+    await page.getByText("Enter your Moodle address").waitFor();
+    await page.getByLabel("Moodle site address").fill(BASE);
+    await button.click();
+    await page.getByRole("heading", { name: "Connect automatically" }).waitFor();
+    await page.getByRole("button", { name: "Let Lectern open" }).click();
+    await page.getByText("If your browser asked").waitFor();
+    if (shots) await page.screenshot({ path: `${shots}/${name}-automatic.png`, fullPage: true });
+    const [university] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Open the sign-in page" }).click()]);
+    await university.waitForLoadState();
+    assert.equal(state.launch.searchParams.get("urlscheme"), "web+lectern");
+    const before = university.url();
+    const arrive = (pass) => university.evaluate((to) => { location.href = to; }, `${site}/connect/#${encodeURIComponent(link(pass, "web+lectern"))}`).catch(() => {});
+    await arrive("someone-elses");
+    await page.getByText("different sign-in").waitFor();
+    assert.equal(await page.locator(".nav").count(), 0);
+    await arrive(state.launch.searchParams.get("passport"));
+    await page.locator(".nav").waitFor();
+    await settled(page);
+    assert.equal(university.url(), before, "the link never becomes a page, so it isn't in the history");
+    await context.close();
+  }
+
+  async function useAnotherDevice() {
+    const computer = await open();
+    await computer.page.goto(site);
+    await signIn(computer.page, "sam");
+    await computer.page.locator(".nav").waitFor();
+    await go(computer.page, "#/settings");
+    await computer.page.getByRole("button", { name: "Show the QR code" }).click();
+    await computer.page.locator(".qr-code").waitFor();
+    if (shots) await computer.page.locator(".card", { has: computer.page.locator(".qr-code") }).screenshot({ path: `${shots}/${name}-qr.png` });
+    const { pixels, size } = await computer.page.evaluate(() => {
+      const canvas = document.querySelector(".qr-code");
+      return { pixels: Array.from(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data), size: canvas.width };
+    });
+    const scanned = jsQR(Uint8ClampedArray.from(pixels), size, size).data;
+    assert.ok(scanned.startsWith(site + "/#phone=") && !scanned.includes(TOKEN));
+    assert.equal(await computer.page.locator("p.phone-code").count(), 0, "never both at once");
+    await computer.page.getByRole("button", { name: "I've scanned it" }).click();
+    const code = await computer.page.locator("p.phone-code").textContent();
+    assert.equal(await computer.page.locator(".qr-code").count(), 0, "never both at once");
+    if (shots) await computer.page.locator(".card", { has: computer.page.locator("p.phone-code") }).screenshot({ path: `${shots}/${name}-qr-code.png` });
+    await computer.page.getByRole("button", { name: "Done" }).click();
+    assert.equal(await computer.page.locator("p.phone-code").count(), 0);
+
+    const phone = await open({ viewport: { width: 390, height: 844 } });
+    await phone.page.goto(scanned);
+    const box = phone.page.getByLabel("Code from your other screen");
+    await box.waitFor();
+    assert.equal(phone.page.url(), site + "/");
+    assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (shots) await phone.page.screenshot({ path: `${shots}/${name}-phone.png`, fullPage: true });
+    await box.fill("2222-2222");
+    await phone.page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await phone.page.getByText("doesn't match").waitFor();
+    assert.equal(await stored(phone.page), "[{},{}]");
+    await box.fill(code.toLowerCase());
+    await phone.page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await phone.page.locator(".nav").waitFor();
+    await settled(phone.page);
+    // Scanning again while signed in asks for the code, and can be cancelled.
+    await phone.page.evaluate((to) => { location.hash = to; }, new URL(scanned).hash);
+    await box.waitFor();
+    await phone.page.getByRole("link", { name: "Cancel" }).click();
+    await phone.page.locator(".nav").waitFor();
+    await computer.context.close();
+    await phone.context.close();
+  }
 
   await finish();
   async function finish() {
