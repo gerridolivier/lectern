@@ -136,7 +136,8 @@ function drawHeader(current) {
   if (link) nav.scrollLeft = link.offsetLeft - nav.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
 }
 
-function onSignedIn() {
+function onSignedIn(message = "") {
+  if (message) flash = message;
   history.pushState(null, "", "#/today");
   begin();
 }

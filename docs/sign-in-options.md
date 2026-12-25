@@ -35,8 +35,11 @@ scheme. Selecting it hands the sign-in back with nothing to copy.
   `history.replaceState`. `site/connect/worker.js` catches the link and answers
   204, so no page opens and nothing is recorded. The tab that started the
   sign-in finishes it, with the same passport check as a pasted link.
+- **Coming back:** because no page opens, Moodle's page looks unchanged. So it
+  opens in a small window, with Lectern visible behind it. If the Lectern tab
+  reloads meanwhile, it carries on with the same sign-in.
 - **Checked** in Chromium and Firefox with their real link handling, against a
-  made-up Moodle. It hasn't been tried on a real one yet.
+  made-up Moodle. A real one has been seen to give a `web+lectern` link.
 
 ## The website: a QR code for another device
 

@@ -10,6 +10,15 @@ export const canConnect = ({ registerProtocolHandler, serviceWorker, userAgent =
   Boolean(secure && serviceWorker && typeof registerProtocolHandler === "function"
     && !userAgentData?.mobile && !/Android|iPhone|iPad|Mobi/i.test(userAgent));
 
+// Opens the university's page in a small window in front of Lectern. That page
+// doesn't change when it hands the link over, so the student has to be able to
+// see Lectern signing in behind it.
+export function openSignInWindow(address) {
+  const [width, height] = [560, Math.min(760, screen.availHeight)];
+  const left = Math.round(screenX + Math.max(0, outerWidth - width - 24));
+  window.open(address, "_blank", `popup,noopener,noreferrer,width=${width},height=${height},left=${left},top=${Math.round(screenY + 60)}`);
+}
+
 let policy;
 // Resolves once the worker can catch links. Ask for the link only after this.
 async function startWorker() {
