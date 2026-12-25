@@ -9,6 +9,9 @@ import { md5 } from "../../site/js/core/md5.js";
 import { createClient, fileAddress, flatten, READ_FUNCTIONS, WRITE_FUNCTIONS } from "../../site/js/core/moodle.js";
 import { safeFileName } from "../../site/js/core/files.js";
 import { isTangled } from "../../site/js/core/sanitize.js";
+import { canConnect } from "../../site/js/core/automatic.js";
+import { makePhoneCode, openPhoneLink, takePhoneLink } from "../../site/js/core/phone.js";
+import { qrCode } from "../../site/js/core/qr.js";
 import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
 import { activeSite, loadSites, removeSite, savedFor, saveSite, loadFont, loadTheme, saveFont, saveTheme } from "../../site/js/core/storage.js";
 import { epoch, htmlToText, plain, positiveInt, textToHtml } from "../../site/js/core/text.js";
@@ -377,6 +380,56 @@ test("handoff links only work for their own site and attempt", () => {
   }
 });
 
+test("connecting automatically is offered only where the browser can do it", () => {
+  const able = { registerProtocolHandler() {}, serviceWorker: {}, userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/150" };
+  assert.equal(canConnect(able, true), true);
+  assert.equal(canConnect(able, false), false, "needs HTTPS");
+  for (const change of [{ registerProtocolHandler: undefined }, { serviceWorker: undefined }, { userAgentData: { mobile: true } },
+    { userAgent: "Mozilla/5.0 (Android 16; Mobile; rv:150.0) Firefox/150.0" }]) assert.equal(canConnect({ ...able, ...change }, true), false);
+  assert.match(beginBrowserSignIn(BASE, "web+lectern"), /&urlscheme=web%2Blectern&/);
+  const link = `web+lectern://token=${btoa([md5(BASE + "p1"), TOKEN].join(":::"))}`;
+  assert.equal(readHandoff(link, BASE, "p1"), TOKEN);
+});
+
+test("a phone link is useless without its code, and for 10 minutes only", async (t) => {
+  const page = "https://lectern.example.com/";
+  const { link, code } = await makePhoneCode({ base: BASE, token: TOKEN, fullname: "Sam Rivera" }, page);
+  assert.match(code, /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+  assert.ok(link.startsWith(page + "#phone="), "the secret part stays after the #, which no server gets");
+  const sealed = link.split("#phone=")[1];
+  for (const secret of [TOKEN, code, code.replace("-", ""), "moodle.example"]) assert.ok(!link.includes(secret) && !Buffer.from(sealed, "base64url").includes(secret));
+  assert.deepEqual(await openPhoneLink(sealed, ` ${code.toLowerCase().replace("-", " ")} `), { base: BASE, token: TOKEN });
+  const wrong = (code[0] === "2" ? "3" : "2") + code.slice(1);
+  const refused = (e) => e.showable && !e.message.includes(TOKEN);
+  for (const [from, typed] of [[sealed, wrong], [sealed, "ABC"], [sealed, ""], ["!!", code], ["", code], ["A" + sealed.slice(1, -4), code]]) await assert.rejects(openPhoneLink(from, typed), refused);
+  const other = await makePhoneCode({ base: BASE, token: TOKEN }, page);
+  assert.ok(other.code !== code && other.link !== link);
+  const bad = await makePhoneCode({ base: "http://evil.example", token: TOKEN }, page);
+  await assert.rejects(openPhoneLink(bad.link.split("#phone=")[1], bad.code));
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 11 * 60 * 1000 });
+  await assert.rejects(openPhoneLink(sealed, code), /expired/);
+});
+
+test("a scanned link leaves the address bar at once", () => {
+  const replaced = [];
+  Object.defineProperty(globalThis, "history", { value: { replaceState: (...args) => replaced.push(args) }, configurable: true });
+  Object.defineProperty(globalThis, "location", { value: { hash: "#phone=abc", pathname: "/" }, configurable: true, writable: true });
+  assert.equal(takePhoneLink(), "abc");
+  assert.deepEqual(replaced, [[null, "", "/"]]);
+  location.hash = "#/today";
+  assert.equal(takePhoneLink(), "");
+  assert.equal(replaced.length, 1);
+});
+
+// These drawings were checked with an independent QR reader. The browser check
+// reads one back from the page.
+test("QR codes are drawn as they were when a reader checked them", () => {
+  const print = (text) => createHash("sha256").update(qrCode(text).map((row) => row.map(Number).join("")).join("\n")).digest("hex");
+  assert.equal(print("Lectern"), "0f633fc040208d953c1f43ea667b562fa64e8a201595088e3e17b41c2441b6fe");
+  assert.equal(print("x".repeat(240)), "41c4d11c8deba294e37db77312c69adf119d25e0230126ed061b1735d2f40b47");
+  assert.throws(() => qrCode("x".repeat(900)), RangeError);
+});
+
 test("password sign-in verifies the site and drops the private token", async () => {
   const send = (siteurl) => async (url) => url.endsWith("/login/token.php")
     ? json({ token: TOKEN, privatetoken: "secret" })
@@ -475,7 +528,10 @@ test("source rules: no HTML sinks, eval, third parties, or stray network and sto
       : file.includes("/js/views/") && !file.endsWith("/signin.js") ? ["dom.js", "errors.js", "files.js", "question.js", "sanitize.js", "text.js"] : null;
     if (allowed) assert.deepEqual(imports.filter((m) => !allowed.includes(m)), [], file);
     if (!["core/moodle.js", "data/actions.js", "data/attempt.js", "data/handin.js"].some((name) => file.endsWith("/js/" + name))) assert.ok(!/\.(write|upload)\b/.test(code), file);
-    if (!file.includes("/js/core/")) {
+    if (file.endsWith("/connect/worker.js")) {
+      // It sees sign-ins, so it may pass a link on and nothing else.
+      assert.ok(!/\bfetch\(|caches|indexedDB|importScripts|import\b|XMLHttpRequest|WebSocket/.test(code), file);
+    } else if (!file.includes("/js/core/")) {
       assert.ok(!/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|DOMParser|createObjectURL|document\.cookie|indexedDB|\.token\b/.test(code), file);
     }
   }

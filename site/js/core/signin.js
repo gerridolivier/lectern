@@ -5,6 +5,7 @@ import { isSameSite, normaliseAddress } from "./address.js";
 import { MoodleError, showable } from "./errors.js";
 import { md5 } from "./md5.js";
 import { createClient, postForm, readJson, SAFE_REQUEST } from "./moodle.js";
+import { openPhoneLink } from "./phone.js";
 import { plain } from "./text.js";
 import { TOKEN } from "./storage.js";
 
@@ -73,12 +74,18 @@ export async function signInWithPassword({ base, username, password }, options =
   return verify(base, result.token, options);
 }
 
+// `sealed` is from a scanned QR code, `code` from the student's other screen.
+export async function signInFromPhoneLink({ sealed, code }, options = {}) {
+  const { base, token } = await openPhoneLink(sealed, code);
+  return verify(base, token, options);
+}
+
 // Returns the address of the university's own sign-in page. The passport ties
 // the link the student copies back to this site, this tab and this attempt.
-export function beginBrowserSignIn(base) {
+export function beginBrowserSignIn(base, urlscheme = "lectern") {
   const passport = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   sessionStorage.setItem(PENDING, JSON.stringify({ base, passport, at: Date.now() }));
-  const query = new URLSearchParams({ service: SERVICE, passport, urlscheme: "lectern", confirmed: "1" });
+  const query = new URLSearchParams({ service: SERVICE, passport, urlscheme, confirmed: "1" });
   return `${base}/admin/tool/mobile/launch.php?${query}`;
 }
 

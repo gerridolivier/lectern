@@ -8,6 +8,7 @@
     "browser": "node site/browser-check.mjs"
   },
   "devDependencies": {
+    "jsqr": "1.4.0",
     "playwright": "1.66.1"
   }
 }

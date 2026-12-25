@@ -36,7 +36,11 @@ ever serves these files.
    runs as a web page. This is why the headers say `frame-src blob:` and
    `frame-ancestors 'self'` (Safari needs the second).
 6. **Nothing from the address bar is trusted.** Ids are parsed as positive
-   integers. The Moodle address is never prefilled from a link.
+   integers. The Moodle address is never prefilled from a link. The one
+   link that carries a sign-in is the QR code's (`#phone=`), which is encrypted
+   and opens only with the code the student types (`js/core/phone.js`).
+   Moodle's own sign-in link must never become a page, because browsers keep
+   it in their history. `connect/worker.js` catches it and answers 204.
 7. **Moodle responses are kept in memory only**, never written to storage.
    Storage holds the sign-ins, bookmarks, which course sections were open,
    the font, the colours and the day's visit id.
@@ -53,6 +57,7 @@ ever serves these files.
 | `js/data/` | Pure functions: `(client, options) -> plain objects`. No DOM. |
 | `js/views/` | One file per page: `render(ctx) -> Node`. No Moodle function names. |
 | `js/main.js` | Router, navigation, error display |
+| `connect/worker.js` | Service worker for `/connect/` only. Passes Moodle's sign-in link to the open tab |
 | `privacy.html` | The privacy page. Plain HTML, no scripts. Update it in the same change as anything that alters what is kept, or who receives it |
 
 ## Data contract
