@@ -84,10 +84,38 @@ export async function signInFromPhoneLink({ sealed, code }, options = {}) {
 // the link the student copies back to this site, this tab and this attempt.
 export function beginBrowserSignIn(base, urlscheme = "lectern") {
   const passport = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-  sessionStorage.setItem(PENDING, JSON.stringify({ base, passport, at: Date.now() }));
+  sessionStorage.setItem(PENDING, JSON.stringify({ base, passport, urlscheme, at: Date.now(), keep: true }));
+  return launchAddress({ base, passport, urlscheme });
+}
+
+function launchAddress({ base, passport, urlscheme }) {
   const query = new URLSearchParams({ service: SERVICE, passport, urlscheme, confirmed: "1" });
   return `${base}/admin/tool/mobile/launch.php?${query}`;
 }
+
+function readPending() {
+  try {
+    const pending = JSON.parse(sessionStorage.getItem(PENDING));
+    const age = Date.now() - pending.at;
+    return age >= 0 && age < PENDING_MS ? pending : null;
+  } catch {
+    return null;
+  }
+}
+
+// A sign-in that was under way when this tab reloaded: the link Moodle is
+// about to give belongs to it, so it must not be started afresh.
+export function unfinishedSignIn(urlscheme) {
+  const pending = readPending();
+  return pending?.urlscheme === urlscheme ? { base: pending.base, address: launchAddress(pending), keep: pending.keep !== false } : null;
+}
+
+export function rememberKeep(keep) {
+  const pending = readPending();
+  if (pending) sessionStorage.setItem(PENDING, JSON.stringify({ ...pending, keep }));
+}
+
+export const forgetSignIn = () => sessionStorage.removeItem(PENDING);
 
 export function readHandoff(link, base, passport) {
   // Some sites force their own app's scheme, so any scheme is accepted. The
@@ -110,14 +138,11 @@ export function readHandoff(link, base, passport) {
 }
 
 export async function finishBrowserSignIn({ base, link }, options = {}) {
-  let pending = null;
-  try {
-    pending = JSON.parse(sessionStorage.getItem(PENDING));
-  } catch { /* treated as missing */ }
-  if (!pending || pending.base !== base || !(Date.now() - pending.at < PENDING_MS)) {
+  const pending = readPending();
+  if (pending?.base !== base) {
     throw showable("That sign-in has timed out. Start again.");
   }
   const token = readHandoff(link, base, pending.passport);
-  sessionStorage.removeItem(PENDING); // one use only
+  forgetSignIn(); // one use only
   return verify(base, token, options);
 }

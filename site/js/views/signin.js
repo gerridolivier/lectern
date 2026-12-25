@@ -1,9 +1,9 @@
 // Sign-in, one question at a time: address, then the right way in.
 import { normaliseAddress } from "../core/address.js";
-import { canConnect, prepareAutomatic, SCHEME } from "../core/automatic.js";
+import { canConnect, openSignInWindow, prepareAutomatic, SCHEME } from "../core/automatic.js";
 import { h } from "../core/dom.js";
 import { explain } from "../core/errors.js";
-import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, signInFromPhoneLink, signInWithPassword } from "../core/signin.js";
+import { beginBrowserSignIn, finishBrowserSignIn, forgetSignIn, lookUpSite, rememberKeep, signInFromPhoneLink, signInWithPassword, unfinishedSignIn } from "../core/signin.js";
 import { saveSite } from "../core/storage.js";
 
 // The sign-in page's header button and the window it opens.
@@ -94,12 +94,13 @@ export function render({ notice = "", onSignedIn, cancel = "", phoneLink = "" })
     h("span", {}, "Keep me signed in on this device", h("small", {}, "Untick this on a shared or lab computer, and always sign out when you finish.")));
   const back = (base) => h("p", { class: "site-chosen" }, "Signing in to ", h("strong", {}, base.replace("https://", "")), " ",
     h("button", { type: "button", class: "link-button", onclick: () => askAddress() }, "Change"));
-  const done = (site, keep) => {
+  const done = (site, keep, message = "") => {
     saveSite(site, { keep });
-    onSignedIn();
+    onSignedIn(message);
   };
 
   function askAddress(message = "") {
+    forgetSignIn();
     let automatic = false; // which button sent the form
     const addressForm = form([
       field("Moodle site address", { name: "address", type: "text", inputmode: "url", autocomplete: "url", autocapitalize: "none", spellcheck: "false", placeholder: "https://moodle.example.edu", "aria-describedby": "address-hint" }),
@@ -128,6 +129,7 @@ export function render({ notice = "", onSignedIn, cancel = "", phoneLink = "" })
   }
 
   function askPassword(base, offerBrowser, message = "") {
+    forgetSignIn();
     show(
       message && h("div", { class: "notice", role: "status" }, message),
       back(base),
@@ -150,17 +152,17 @@ export function render({ notice = "", onSignedIn, cancel = "", phoneLink = "" })
   }
 
   // The link the student pastes, or that the browser brings back.
-  const linkForm = (base, keep, action = "Connect") => form([
+  const linkForm = (base, keep, message = "") => form([
     field("Link from Moodle", { name: "link", type: "text", class: "masked", autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "Paste the link" }),
     h("p", { class: "muted" }, "That link works like a password. Don't share it with anyone."),
     keep.parentNode ? null : keep,
-  ], action, async (node) => {
+  ], "Connect", async (node) => {
     const { link } = node.elements;
     const value = link.value;
     link.value = "";
     const stay = keep.querySelector("input").checked;
     const site = await finishBrowserSignIn({ base, link: value });
-    return () => done(site, stay);
+    return () => done(site, stay, message);
   });
   const passwordInstead = (base) => h("button", { type: "button", class: "link-button", onclick: () => askPassword(base, true) },
     "Use a username and password instead");
@@ -179,7 +181,7 @@ export function render({ notice = "", onSignedIn, cancel = "", phoneLink = "" })
       offerPassword && passwordInstead(base));
   }
 
-  async function askAutomatic(base, offerPassword = false) {
+  async function askAutomatic(base, offerPassword = false, unfinished = null) {
     show(back(base), h("p", { class: "muted", role: "status" }, "Checking your browser…"));
     const mine = step;
     const keep = keepBox();
@@ -187,6 +189,10 @@ export function render({ notice = "", onSignedIn, cancel = "", phoneLink = "" })
     const automatic = await prepareAutomatic((link) => arrived(link));
     if (mine !== step || !page.isConnected) return automatic?.stop();
     if (!automatic) return askBrowser(base, offerPassword, "This browser window can't connect automatically, so you'll copy one link instead.");
+    const address = unfinished?.address || beginBrowserSignIn(base, SCHEME);
+    const tick = keep.querySelector("input");
+    if (unfinished) tick.checked = unfinished.keep;
+    tick.addEventListener("change", () => rememberKeep(tick.checked));
     const pasted = h("details", { class: "paste-instead" }, h("summary", {}, "Nothing happened? Paste the link instead"));
     const asked = h("p", { class: "muted", role: "status" });
     show(
@@ -202,13 +208,17 @@ export function render({ notice = "", onSignedIn, cancel = "", phoneLink = "" })
             asked.textContent = "Your browser refused. Use “Paste the link instead” below.";
           }
         } }, "Let Lectern open Moodle's link"), " You only need to do this once.", asked),
-        h("li", {}, h("a", { class: "button", href: beginBrowserSignIn(base, SCHEME) }, "Open the sign-in page"), " It opens in a new tab. Sign in as usual."),
+        h("li", {}, h("a", { class: "button", href: address, onclick: (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return; // their own choice of tab or window
+          event.preventDefault();
+          openSignInWindow(address);
+        } }, "Open the sign-in page"), " It opens in a small window. Sign in as usual."),
         h("li", {}, "Select the link Moodle shows to open its app. If your browser asks what to open it with, choose Lectern."),
-        h("li", {}, "Come back to this tab. You'll be signed in.")),
+        h("li", {}, "Moodle's page doesn't change after that. Come back to this one: you'll be signed in here.")),
       pasted,
       offerPassword && passwordInstead(base));
     stopAutomatic = automatic.stop;
-    pasted.append(h("p", {}, "Go back to Moodle's page, right-click the link, copy it, and paste it here."), linkForm(base, keep));
+    pasted.append(h("p", {}, "Go back to Moodle's page, right-click the link, copy it, and paste it here."), linkForm(base, keep, "You're signed in. You can close Moodle's window."));
     arrived = (link) => {
       pasted.open = true; // shows the progress, and any problem
       const node = pasted.querySelector("form");
@@ -246,7 +256,9 @@ export function render({ notice = "", onSignedIn, cancel = "", phoneLink = "" })
       cancel && h("p", { class: "actions" }, h("a", { class: "tap", href: cancel }, "Cancel")));
   }
 
+  const unfinished = !notice && canConnect() && unfinishedSignIn(SCHEME);
   if (phoneLink) askPhoneCode();
+  else if (unfinished) askAutomatic(unfinished.base, false, unfinished);
   else askAddress(notice);
   return page;
 }

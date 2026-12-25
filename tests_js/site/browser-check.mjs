@@ -955,9 +955,17 @@ async function run(name, part) {
     await arrive("someone-elses");
     await page.getByText("different sign-in").waitFor();
     assert.equal(await page.locator(".nav").count(), 0);
+    // The tab reloads while the student is signing in, and remembers the choice.
+    await page.getByRole("checkbox").uncheck();
+    await page.reload();
+    await page.getByRole("heading", { name: "Connect automatically" }).waitFor();
+    assert.ok(!(await page.getByRole("checkbox").isChecked()));
     await arrive(state.launch.searchParams.get("passport"));
+    await page.getByText("You can close Moodle's window").waitFor();
     await page.locator(".nav").waitFor();
+    assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(TOKEN));
     await settled(page);
+    assert.ok(await page.getByText("You can close Moodle's window").isVisible(), "still there once the page has loaded");
     assert.equal(university.url(), before, "the link never becomes a page, so it isn't in the history");
     await context.close();
   }

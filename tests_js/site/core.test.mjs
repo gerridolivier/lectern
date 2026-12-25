@@ -12,7 +12,7 @@ import { isTangled } from "../../site/js/core/sanitize.js";
 import { canConnect } from "../../site/js/core/automatic.js";
 import { makePhoneCode, openPhoneLink, takePhoneLink } from "../../site/js/core/phone.js";
 import { qrCode } from "../../site/js/core/qr.js";
-import { beginBrowserSignIn, finishBrowserSignIn, lookUpSite, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
+import { beginBrowserSignIn, finishBrowserSignIn, forgetSignIn, lookUpSite, rememberKeep, unfinishedSignIn, readHandoff, signInWithPassword } from "../../site/js/core/signin.js";
 import { activeSite, loadSites, removeSite, savedFor, saveSite, loadFont, loadTheme, saveFont, saveTheme } from "../../site/js/core/storage.js";
 import { epoch, htmlToText, plain, positiveInt, textToHtml } from "../../site/js/core/text.js";
 import { countVisits, mayCount, visitId } from "../../site/js/core/visits.js";
@@ -279,6 +279,21 @@ test("a browser sign-in works once, for its own site, for 15 minutes", async () 
   await assert.rejects(finishBrowserSignIn({ base: BASE, link }, send), /timed out/);
 });
 
+test("an automatic sign-in carries on after a reload, with the same choice", () => {
+  withStorage();
+  const address = beginBrowserSignIn(BASE, "web+lectern");
+  assert.deepEqual(unfinishedSignIn("web+lectern"), { base: BASE, address, keep: true });
+  rememberKeep(false);
+  assert.deepEqual(unfinishedSignIn("web+lectern"), { base: BASE, address, keep: false });
+  sessionStorage.setItem("lectern:pending:v1", JSON.stringify({ ...JSON.parse(sessionStorage.getItem("lectern:pending:v1")), at: Date.now() - 16 * 60 * 1000 }));
+  assert.equal(unfinishedSignIn("web+lectern"), null);
+  beginBrowserSignIn(BASE);
+  assert.equal(unfinishedSignIn("web+lectern"), null, "a pasted sign-in starts from the address");
+  forgetSignIn();
+  rememberKeep(true);
+  assert.equal(JSON.stringify([localStorage, sessionStorage]), "[{},{}]");
+});
+
 test("hostile text is handled quickly and safely", () => {
   const started = Date.now();
   plain("<".repeat(900000));
@@ -522,7 +537,9 @@ test("source rules: no HTML sinks, eval, third parties, or stray network and sto
   for (const file of walk(SITE).filter((f) => f.endsWith(".js"))) {
     const code = readFileSync(file, "utf8").replace(/^\s*\/\/.*$/gm, "");
     const banned = /\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|setHTMLUnsafe|\beval\(|new Function|console\.|window\.open|import\(\s*["'`]https?:|from\s+["']https?:/;
-    assert.ok(!banned.test(code), file);
+    assert.ok(!banned.test(file.endsWith("/core/automatic.js") ? code.replace("window.open(address, \"_blank\", `popup,noopener,noreferrer,", "") : code), file);
+    // One window is ours to open: the university's sign-in page.
+    if (file.endsWith("/core/automatic.js")) assert.equal(code.match(/window\.open\(/g).length, 1);
     const imports = [...code.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]).filter((m) => m.includes("core/")).map((m) => m.split("core/")[1]);
     const allowed = file.includes("/js/data/") ? ["errors.js", "text.js"]
       : file.includes("/js/views/") && !file.endsWith("/signin.js") ? ["dom.js", "errors.js", "files.js", "question.js", "sanitize.js", "text.js"] : null;
