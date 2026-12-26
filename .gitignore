@@ -20,5 +20,8 @@ node_modules/
 # Where this copy reports its visit count (docs/deploy-site.md)
 site/visits.txt
 
+# The packed site (deploy/pack)
+/dist/
+
 # Cloudflare publishing tool
 .wrangler/

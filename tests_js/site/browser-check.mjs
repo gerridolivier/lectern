@@ -1,9 +1,11 @@
 // End-to-end check in real browsers against a made-up Moodle. No network: any
 // request to an address the test doesn't fake is aborted and reported.
 //   cd tests_js && npm install && npx playwright install && npm run browser
+// Add SITE_DIR=dist to check the packed site that gets published.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import jsQR from "jsqr";
 import * as playwright from "playwright";
 import { start } from "./serve.mjs";
@@ -836,6 +838,8 @@ async function run(name, part) {
   answers.core_course_get_contents = normal;
 
   // h() refuses script addresses and markup attributes however they're spelt.
+  // The packed site has no such file, so the test supplies the source.
+  await context.route(site + "/js/core/dom.js", (route) => route.fulfill({ contentType: "text/javascript", path: fileURLToPath(new URL("../../site/js/core/dom.js", import.meta.url)) }));
   const refused = await page.evaluate(async () => {
     const { h } = await import("/js/core/dom.js");
     const throws = (props) => { try { h("a", props); return false; } catch { return true; } };
