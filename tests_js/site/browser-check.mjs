@@ -948,8 +948,21 @@ async function run(name, part) {
     await page.getByLabel("Moodle site address").fill(BASE);
     await button.click();
     await page.getByRole("heading", { name: "Connect automatically" }).waitFor();
+    // Chromium ignores a request for a handler it already lists, even one it
+    // doesn't use, so the old entry has to go first or it never asks again.
+    await page.evaluate(() => {
+      globalThis.asked = [];
+      for (const name of ["unregisterProtocolHandler", "registerProtocolHandler"]) {
+        if (navigator[name]) navigator[name] = (...args) => { asked.push([name, ...args]); };
+      }
+    });
     await page.getByRole("button", { name: "Let Lectern open" }).click();
     await page.getByText("If your browser asked").waitFor();
+    const handler = ["web+lectern", `${site}/connect/#%s`];
+    assert.deepEqual(await page.evaluate(() => asked), [
+      ...(name === "chromium" ? [["unregisterProtocolHandler", ...handler]] : []),
+      ["registerProtocolHandler", ...handler],
+    ]);
     if (shots) await page.screenshot({ path: `${shots}/${name}-automatic.png`, fullPage: true });
     const [university] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Open the sign-in page" }).click()]);
     await university.waitForLoadState();
