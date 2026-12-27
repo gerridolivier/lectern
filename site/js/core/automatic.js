@@ -54,7 +54,14 @@ export async function prepareAutomatic(onLink) {
   navigator.serviceWorker.startMessages();
   return {
     // The browser asks the student. It never says what they answered.
-    allow: () => navigator.registerProtocolHandler(SCHEME, new URL("connect/", document.baseURI).href + "#%s"),
+    // Chrome and Brave can list Lectern without using it for these links, and
+    // then ignore further requests without a word. Clearing the old entry
+    // first makes them ask again. Firefox has no such function.
+    allow: () => {
+      const handler = new URL("connect/", document.baseURI).href + "#%s";
+      navigator.unregisterProtocolHandler?.(SCHEME, handler);
+      navigator.registerProtocolHandler(SCHEME, handler);
+    },
     stop: () => navigator.serviceWorker.removeEventListener("message", receive),
   };
 }

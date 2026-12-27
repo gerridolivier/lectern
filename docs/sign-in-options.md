@@ -30,6 +30,10 @@ scheme. Selecting it hands the sign-in back with nothing to copy.
   browsers can't, so there the option is switched off and says so.
 - **What can't be checked:** whether the student allowed it. Some sites also
   force their own app's scheme. So the screen always has a place to paste.
+- **Asking again:** Chrome and Brave can list Lectern without using it for
+  these links. They then ignore every further request, so nothing would ever
+  open. The first step removes the old entry before asking, so the browser asks
+  each time.
 - **Keeping the link out of the history:** a page that opens with the link in
   its address stays in the history of Chromium and Firefox even after
   `history.replaceState`. `site/connect/worker.js` catches the link and answers
@@ -38,8 +42,8 @@ scheme. Selecting it hands the sign-in back with nothing to copy.
 - **Coming back:** because no page opens, Moodle's page looks unchanged. So it
   opens in a small window, with Lectern visible behind it. If the Lectern tab
   reloads meanwhile, it carries on with the same sign-in.
-- **Checked** in Chromium and Firefox with their real link handling, against a
-  made-up Moodle. A real one has been seen to give a `web+lectern` link.
+- **Checked** in Chromium, Brave and Firefox with their real link handling,
+  against a made-up Moodle. A real one has been seen to give a `web+lectern` link.
 
 ## The website: a QR code for another device
 
