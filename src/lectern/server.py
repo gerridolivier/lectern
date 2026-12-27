@@ -1026,6 +1026,10 @@ def main() -> None:
         configure(mcp)
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
+    if _auth_provider is not None:
+        from .uploads import use_upload_links
+
+        use_upload_links(mcp, _issuer_url)
     mcp.run(transport=_TRANSPORT)
 
 

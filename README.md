@@ -308,6 +308,12 @@ Timestamps come back as `{epoch, iso, relative}` (e.g. `relative: "in 7 hours"`)
   usually can't be undone. If the assignment has no drafts, so that saving hands
   it in, they refuse without `finalize=True`. The reply gives the status Moodle
   shows afterwards. Typed answers and files you don't replace stay as they are.
+- `get_assignment_upload_link(assignment_id)` — replaces `submit_assignment_file`
+  when the server runs remotely (`LECTERN_TRANSPORT=streamable-http`), where it
+  can't see your files. It gives you a private link to a page where you pick the
+  file. The link lasts 15 minutes, takes one file of up to 50 MB, and saves a
+  draft. If the assignment has no drafts, the page says that uploading hands the
+  file in, and you tick a box to confirm.
 - `hand_in_assignment(assignment_id)` — hands in the draft already in Moodle,
   unchanged. If the assignment has a statement to agree to, handing in returns
   its text first and goes ahead only with `accept_statement=True`.

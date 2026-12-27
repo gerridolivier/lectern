@@ -11,7 +11,8 @@ groups instead:
 
 `core` is always included. With no selection, server.py behaves exactly as
 before (its own 63 tools). Every tool belongs to exactly one set; a test
-fails if a new tool is added without one.
+fails if a new tool is added without one. The remote mode then swaps
+submit_assignment_file for get_assignment_upload_link; see uploads.py.
 """
 from __future__ import annotations
 
