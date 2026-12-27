@@ -1,8 +1,10 @@
 """One-time upload links, for handing files to the remote (streamable-HTTP) mode.
 
 A remote server can't see the student's files, and a file attached to a chat
-never reaches an MCP tool. So the assistant asks for a link, the student opens
-it and picks the file, and this page saves it to that one assignment.
+never reaches an MCP tool. So the assistant asks for a link and sends the
+attached file to it with curl, from the sandbox where the chat keeps its files.
+If the sandbox can't reach this server, the student opens the same link and
+picks the file. Either way it is saved to that one assignment only.
 
 The link is the only key to the page, so it is random, short-lived, works for
 one successful upload, and can do nothing else. State is in memory, like
@@ -21,11 +23,12 @@ import httpx
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.requests import Request
-from starlette.responses import HTMLResponse
+from starlette.responses import HTMLResponse, PlainTextResponse, Response
 
 from . import moodle_service
 from .moodle_client import MoodleError
 from .moodle_service import DEFAULT_INSTANCE
+from .util import html_to_text
 from .web.errors import explain
 
 logger = logging.getLogger(__name__)
@@ -47,9 +50,9 @@ _HEADERS = {
 
 INSTRUCTIONS = """
 
-- Handing in or uploading a file -> get_assignment_upload_link, then give the
-  user the link. You can't send the file yourself: this server can't see files
-  attached to the chat or on the user's device."""
+- Submitting a file, such as one attached to the chat ->
+  get_assignment_upload_link, then send the file yourself by running its
+  upload_command. Only if that can't connect, give the user the url to open."""
 
 
 @dataclass
@@ -136,29 +139,45 @@ class UploadLinks:
         return self._links.get(token)
 
     def get_assignment_upload_link(self, assignment_id: int, instance: str = DEFAULT_INSTANCE) -> dict[str, Any]:
-        """Get a private link where the user picks a file on their own device to
-        add to an assignment (only on an explicit request; opening the link
-        changes nothing, uploading there WRITES to Moodle). Use this whenever the
-        user wants to submit a file: files attached to the chat can't be sent.
-        assignment_id is the 'id' from list_assignments. Give the user the url as
-        it is and never open it yourself. It takes one file and lasts 15 minutes.
-        The file is saved as a DRAFT, unless hands_in is true: then the assignment
-        has no drafts and uploading hands it in, so tell the user that first.
-        Afterwards, check with get_submission_status."""
+        """Submit a file, such as one the user attached to this chat (WRITES to
+        Moodle; only on an explicit request). assignment_id is the 'id' from
+        list_assignments. This makes a private link that takes one file within 15
+        minutes. Then run upload_command in your code sandbox, with the real path
+        of the user's file, unchanged. If you have no sandbox, or it can't reach
+        the server, give the user the url instead: they can pick the file there.
+        The file is saved as a DRAFT, and hand_in_assignment hands it in. But if
+        hands_in is true the assignment has no drafts and uploading hands it in:
+        first ask the user to confirm that, and show them any statement, which
+        only they can agree to. Then add confirm_options to the command. The reply
+        says what was saved; tell the user."""
         target = moodle_service.upload_target(assignment_id, instance=instance)
         self._live("")
         while len(self._links) >= MAX_OPEN_LINKS:
             del self._links[next(iter(self._links))]
         token = secrets.token_urlsafe(32)
         self._links[token] = _Link(int(assignment_id), instance, target)
-        return {
-            "url": f"{self._base_url}/upload/{token}",
+        url = f"{self._base_url}/upload/{token}"
+        result = {
+            "url": url,
+            "upload_command": f"curl -sS -F 'file=@/path/to/file' {url}",
             "assignment": target["name"],
             "expires_in_minutes": LINK_TTL_SECONDS // 60,
             "hands_in": target["hands_in"],
         }
+        if target["hands_in"]:
+            result["statement"] = target["statement"]
+            result["confirm_options"] = "-F hand_in=yes" + (" -F statement=yes" if target["statement"] else "")
+        return result
 
-    async def handle(self, request: Request) -> HTMLResponse:
+    async def handle(self, request: Request) -> Response:
+        page = await self._handle(request)
+        if "text/html" in request.headers.get("accept", ""):
+            return page
+        # curl: the same words without the page around them.
+        text = bytes(page.body).decode().split("<body>", 1)[1]
+        return PlainTextResponse((html_to_text(text) or "") + "\n", page.status_code, _HEADERS)
+
+    async def _handle(self, request: Request) -> HTMLResponse:
         token = request.path_params["token"]
         link = self._live(token)
         if link is None:

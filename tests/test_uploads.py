@@ -26,7 +26,7 @@ def _remote_server():
 def remote(monkeypatch):
     """remote(**assignment) -> (pretend Moodle, get a link, browser)."""
     m = _remote_server()
-    browser = TestClient(m.streamable_http_app(), base_url=BASE)
+    browser = TestClient(m.streamable_http_app(), base_url=BASE, headers={"accept": "text/html"})
     tool = m._tool_manager.get_tool("get_assignment_upload_link").fn
 
     def _remote(**kw):
@@ -141,3 +141,22 @@ def test_names_are_escaped_and_the_page_is_locked_down(remote):
     assert page.headers["cache-control"] == "no-store" and page.headers["referrer-policy"] == "no-referrer"
     done = browser.post(url, files={"file": ("<img src=x>.pdf", b"x")})
     assert not re.search(r"<img", done.text)
+
+
+def test_the_assistant_can_send_the_file_itself(remote):
+    moodle, link, browser = remote()
+    got = link(9)
+    assert got["url"] in got["upload_command"] and "confirm_options" not in got
+    done = browser.post(got["url"], files=PDF, headers={"accept": "*/*"})
+    assert done.headers["content-type"].startswith("text/plain") and "<" not in done.text
+    assert "essay.pdf is saved to Essay 1" in done.text and "not handed in yet" in done.text
+    assert moodle.files == {"essay.pdf": b"new"} and moodle.status == "draft"
+
+
+def test_the_assistant_is_told_when_uploading_hands_in(remote):
+    moodle, link, browser = remote(drafts=0, requiresubmissionstatement=1, submissionstatement="My own work")
+    got = link(9)
+    assert got["hands_in"] is True and got["statement"] == "My own work"
+    assert got["confirm_options"] == "-F hand_in=yes -F statement=yes"
+    refused = browser.post(got["url"], files=PDF, headers={"accept": "*/*"})
+    assert refused.status_code == 400 and "Nothing was sent" in refused.text and moodle.wrote() == []
