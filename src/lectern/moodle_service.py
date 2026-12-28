@@ -509,6 +509,25 @@ def _outcome(
     return result
 
 
+def _submission_rules(a: dict[str, Any]) -> tuple[dict[tuple[Any, Any], Any], set[Any]]:
+    """(submission settings, enabled kinds). Refuses what Lectern can't hand in."""
+    settings = {(c.get("plugin"), c.get("name")): c.get("value")
+                for c in a.get("configs") or [] if c.get("subtype") == "assignsubmission"}
+    kinds = {plugin for (plugin, name), value in settings.items() if name == "enabled" and str(value) == "1"}
+    if a.get("nosubmissions") or not kinds & {"file", "onlinetext"}:
+        raise ValueError("This assignment takes no online submissions.")
+    if kinds - {"file", "onlinetext", "comments"}:
+        raise ValueError("This assignment asks for something Lectern can't hand in. Use Moodle.")
+    if a.get("timelimit"):
+        raise ValueError("This assignment has a time limit, which only starts properly in Moodle. Use Moodle.")
+    return settings, kinds
+
+
+def _file_types(settings: dict[tuple[Any, Any], Any]) -> list[str]:
+    """The allowed file types, or [""] when any type is fine."""
+    return re.split(r"[\s,;]+", str(settings.get(("file", "filetypeslist")) or "").strip().lower())
+
+
 def _save_submission(
     client: Any,
     assignment_id: int,
@@ -520,15 +539,7 @@ def _save_submission(
 ) -> dict[str, Any]:
     """Save a typed answer and/or one file, and hand it in only if `finalize`."""
     a = _assignment_settings(client, assignment_id)
-    settings = {(c.get("plugin"), c.get("name")): c.get("value")
-                for c in a.get("configs") or [] if c.get("subtype") == "assignsubmission"}
-    kinds = {plugin for (plugin, name), value in settings.items() if name == "enabled" and str(value) == "1"}
-    if a.get("nosubmissions") or not kinds & {"file", "onlinetext"}:
-        raise ValueError("This assignment takes no online submissions.")
-    if kinds - {"file", "onlinetext", "comments"}:
-        raise ValueError("This assignment asks for something Lectern can't hand in. Use Moodle.")
-    if a.get("timelimit"):
-        raise ValueError("This assignment has a time limit, which only starts properly in Moodle. Use Moodle.")
+    settings, kinds = _submission_rules(a)
     if text is not None and "onlinetext" not in kinds:
         raise ValueError("This assignment doesn't take a typed answer, only files.")
     if file and "file" not in kinds:
@@ -568,7 +579,7 @@ def _save_submission(
         if max_bytes and len(content) > max_bytes:
             raise ValueError(f"{name} is too large for this assignment.")
         # Groups such as "document" are Moodle's own; only it knows what's in them.
-        types = re.split(r"[\s,;]+", str(settings.get(("file", "filetypeslist")) or "").strip().lower())
+        types = _file_types(settings)
         if all(t.startswith(".") for t in types) and Path(name).suffix.lower() not in types:
             raise ValueError(f"{name} isn't a type this assignment takes ({', '.join(types)}).")
         files = _file_set(client, before, int(settings.get(("file", "maxfilesubmissions")) or 1), name, content)
@@ -639,6 +650,38 @@ def submit_assignment_file(
     name, content = _read_upload(file_path)
     return _save_submission(get_instance(instance), int(assignment_id), file=(filename or name, content),
                             finalize=finalize, accept_statement=accept_statement)
+
+
+def submit_assignment_content(
+    assignment_id: int, filename: str, content: bytes, finalize: bool = False, instance: str = DEFAULT_INSTANCE,
+    accept_statement: bool = False,
+) -> dict[str, Any]:
+    """submit_assignment_file for a file already in memory. WRITES to Moodle."""
+    return _save_submission(get_instance(instance), int(assignment_id), file=(filename, content),
+                            finalize=finalize, accept_statement=accept_statement)
+
+
+def upload_target(assignment_id: int, instance: str = DEFAULT_INSTANCE) -> dict[str, Any]:
+    """What the upload page must tell the student first. Read-only. Refuses
+    assignments that wouldn't take a file; saving checks everything again."""
+    client = get_instance(instance)
+    a = _assignment_settings(client, int(assignment_id))
+    settings, kinds = _submission_rules(a)
+    if "file" not in kinds:
+        raise ValueError("This assignment doesn't take files, only a typed answer.")
+    last, _ = _own_submission(client, a)
+    if last.get("canedit") is not True or last.get("locked"):
+        raise ValueError("Moodle doesn't allow changes to this submission now. It may be closed, locked or already handed in.")
+    hands_in = not a.get("submissiondrafts")
+    statement = _needs_statement(a, False) if hands_in else None
+    return {
+        "name": a.get("name") or "Assignment",
+        "hands_in": hands_in,
+        "statement": statement["statement"] if statement else None,
+        "max_bytes": int(settings.get(("file", "maxsubmissionsizebytes")) or 0),
+        "file_types": [t for t in _file_types(settings) if t],
+        "replaces_file": int(settings.get(("file", "maxfilesubmissions")) or 1) == 1,
+    }
 
 
 def hand_in_assignment(

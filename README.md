@@ -308,6 +308,15 @@ Timestamps come back as `{epoch, iso, relative}` (e.g. `relative: "in 7 hours"`)
   usually can't be undone. If the assignment has no drafts, so that saving hands
   it in, they refuse without `finalize=True`. The reply gives the status Moodle
   shows afterwards. Typed answers and files you don't replace stay as they are.
+- `get_assignment_upload_link(assignment_id)` — replaces `submit_assignment_file`
+  when the server runs remotely (`LECTERN_TRANSPORT=streamable-http`), where it
+  can't see your files. Attach the file to the chat, and the assistant sends it
+  to a private link with `curl`. For that, its code sandbox must be allowed to
+  reach your server: in Claude, turn on network egress and add the server's
+  domain in **Settings → Capabilities**. Otherwise, open the link and pick the
+  file yourself. A link lasts 15 minutes, takes one file of up to 50 MB, and
+  saves a draft. If the assignment has no drafts, uploading hands the file in,
+  so it needs an extra confirmation.
 - `hand_in_assignment(assignment_id)` — hands in the draft already in Moodle,
   unchanged. If the assignment has a statement to agree to, handing in returns
   its text first and goes ahead only with `accept_statement=True`.
